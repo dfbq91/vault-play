@@ -1,0 +1,40 @@
+{
+  "name": "vault-play",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "prebuild:android": "expo prebuild --platform android --clean",
+    "typecheck": "tsc --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
+    "expo-dev-client": "~57.0.22",
+    "expo-file-system": "~57.0.7",
+    "expo-media-library": "~57.0.6",
+    "expo-sqlite": "~57.0.7",
+    "expo-status-bar": "~57.0.1",
+    "nativewind": "4.2.7",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-audio-browser": "1.0.1",
+    "react-native-css-interop": "0.2.7",
+    "react-native-nitro-modules": "0.37.2",
+    "react-native-reanimated": "4.5.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-worklets": "0.10.1"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/react": "~19.2.0",
+    "babel-preset-expo": "~57.0.17",
+    "jest": "^30.5.2",
+    "tailwindcss": "^3.4.17",
+    "ts-jest": "^29.4.0",
+    "typescript": "~5.9.2"
+  }
+}
