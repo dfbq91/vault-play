@@ -3,6 +3,7 @@ const path = require("path");
 const {
   withAndroidManifest,
   withDangerousMod,
+  withGradleProperties,
   AndroidConfig,
 } = require("expo/config-plugins");
 
@@ -94,6 +95,24 @@ function withVaultPlayAndroid(config) {
       "android:maxSdkVersion": "32",
     });
 
+    return modConfig;
+  });
+
+  // 3. Disable unused Fresco animated GIF native dependency to trim APK size & startup overhead
+  config = withGradleProperties(config, (modConfig) => {
+    const props = modConfig.modResults;
+    const existing = props.find(
+      (item) => item.type === "property" && item.key === "expo.gif.enabled"
+    );
+    if (existing) {
+      existing.value = "false";
+    } else {
+      props.push({
+        type: "property",
+        key: "expo.gif.enabled",
+        value: "false",
+      });
+    }
     return modConfig;
   });
 

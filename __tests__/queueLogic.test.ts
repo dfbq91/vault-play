@@ -1,4 +1,6 @@
 import {
+  buildContextQueuePlan,
+  buildShuffledContextPlan,
   computeAbsoluteMoveIndices,
   createQueueItemId,
   decodeQueueTrackId,
@@ -8,8 +10,12 @@ import {
   findAbsoluteUpNextIndex,
   fromAudioBrowserRepeatMode,
   msToSeconds,
+  planQueueAfterSongDeleted,
   reconcileRestoredState,
+  restoreUnshuffledUpNext,
   secondsToMs,
+  shouldAdvanceToUpNextFromEnded,
+  shuffleArray,
   songToQueueTrack,
   toAudioBrowserRepeatMode,
 } from "../src/playback/queueLogic";
@@ -33,6 +39,15 @@ function makeSong(id: string, title: string): Song {
     uri: `content://media/external/audio/media/${id}`,
     sourceType: "mediastore",
     folderId: "folder-salsa",
+  };
+}
+
+function createDeterministicRng(seedValues: number[]): () => number {
+  let idx = 0;
+  return () => {
+    const v = seedValues[idx % seedValues.length] ?? 0.5;
+    idx += 1;
+    return v;
   };
 }
 
@@ -93,16 +108,154 @@ describe("queueLogic", () => {
   });
 
   it("computes absolute move indices relative to activeIndex", () => {
-    // Active track at index 2; Up next has 3 items at absolute indices 3, 4, 5
     expect(computeAbsoluteMoveIndices(2, 3, 0, 2)).toEqual({
       fromAbsolute: 3,
       toAbsolute: 5,
     });
-    // Invalid / no-op moves return null
     expect(computeAbsoluteMoveIndices(2, 3, 1, 1)).toBeNull();
     expect(computeAbsoluteMoveIndices(2, 3, -1, 1)).toBeNull();
     expect(computeAbsoluteMoveIndices(2, 3, 0, 3)).toBeNull();
     expect(computeAbsoluteMoveIndices(-1, 3, 0, 1)).toBeNull();
+  });
+
+  it("manages deterministic Shuffle queue plans and restores linear order when Shuffle turns OFF", () => {
+    const songs = [
+      makeSong("s1", "One"),
+      makeSong("s2", "Two"),
+      makeSong("s3", "Three"),
+      makeSong("s4", "Four"),
+    ];
+
+    // Linear context preserves tracks before startIndex so Previous works
+    const linear = buildContextQueuePlan(songs, 1, false);
+    expect(linear.startIndex).toBe(1);
+    expect(linear.tracks.map(extractSongIdFromTrack)).toEqual([
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+    ]);
+    expect(linear.unshuffledUpNext.map((i) => i.songId)).toEqual(["s3", "s4"]);
+
+    // Shuffled context puts tapped song (s2) first at index 0 and shuffles remaining 3 into Up next
+    const rng = createDeterministicRng([0.1, 0.8, 0.2]);
+    const shuffled = buildContextQueuePlan(songs, 1, true, rng);
+    expect(shuffled.startIndex).toBe(0);
+    expect(extractSongIdFromTrack(shuffled.tracks[0])).toBe("s2");
+    expect(shuffled.tracks).toHaveLength(4);
+    expect(shuffled.unshuffledUpNext.map((i) => i.songId)).toEqual([
+      "s3",
+      "s4",
+      "s1",
+    ]);
+
+    // Toggling Shuffle OFF restores original linear order for remaining items and keeps manually queued items at the end
+    const origOrder: QueueItem[] = [
+      { queueItemId: "q-1", songId: "s1" },
+      { queueItemId: "q-2", songId: "s2" },
+      { queueItemId: "q-3", songId: "s3" },
+      { queueItemId: "q-4", songId: "s4" },
+    ];
+    // Suppose q-2 was already played/removed, remaining were shuffled as [q-4, q-1, q-3], and user manually queued q-manual
+    const currentShuffledUpNext: QueueItem[] = [
+      { queueItemId: "q-4", songId: "s4" },
+      { queueItemId: "q-1", songId: "s1" },
+      { queueItemId: "q-manual", songId: "s9" },
+      { queueItemId: "q-3", songId: "s3" },
+    ];
+
+    const restored = restoreUnshuffledUpNext(currentShuffledUpNext, origOrder);
+    expect(restored.map((i) => i.queueItemId)).toEqual([
+      "q-1",
+      "q-3",
+      "q-4",
+      "q-manual",
+    ]);
+
+    // buildShuffledContextPlan picks a song and shuffles the rest without mutating input
+    const origCopy = [...songs];
+    const shuffledAll = buildShuffledContextPlan(
+      songs,
+      createDeterministicRng([0.5, 0.0, 0.9])
+    );
+    expect(songs).toEqual(origCopy);
+    expect(shuffledAll.startIndex).toBe(0);
+    expect(shuffledAll.tracks).toHaveLength(4);
+    expect(shuffleArray([1, 2, 3], createDeterministicRng([0.0, 0.0]))).toEqual([
+      2, 3, 1,
+    ]);
+  });
+
+  it("advances to Up next from ENDED state only when upcoming items exist", () => {
+    expect(shouldAdvanceToUpNextFromEnded("ended", 1)).toBe(true);
+    expect(shouldAdvanceToUpNextFromEnded("ended", 3)).toBe(true);
+    expect(shouldAdvanceToUpNextFromEnded("ended", 0)).toBe(false);
+    expect(shouldAdvanceToUpNextFromEnded("paused", 2)).toBe(false);
+    expect(shouldAdvanceToUpNextFromEnded("playing", 2)).toBe(false);
+  });
+
+  it("plans FR-6 song deletion accurately across queued duplicates, active with Up next, and active with empty Up next", () => {
+    const s1 = makeSong("s1", "One");
+    const s2 = makeSong("s2", "Two");
+    const s3 = makeSong("s3", "Three");
+    const songsById = new Map<string, Song>([
+      [s1.id, s1],
+      [s2.id, s2],
+      [s3.id, s3],
+    ]);
+
+    const tHist = songToQueueTrack(s1, "q-hist");
+    const tCur = songToQueueTrack(s2, "q-cur");
+    const tDup2 = songToQueueTrack(s2, "q-dup2");
+    const tNext3 = songToQueueTrack(s3, "q-next3");
+    const tDup3 = songToQueueTrack(s3, "q-dup3");
+
+    // 1. Song not in queue -> none
+    expect(
+      planQueueAfterSongDeleted({
+        queueTracks: [tCur],
+        activeIndex: 0,
+        deletedSongId: "s-other",
+        wasPlaying: true,
+        songsById,
+      })
+    ).toEqual({ action: "none" });
+
+    // 2. Non-active song with duplicate Up next entries -> removeIndices without interrupting active song
+    expect(
+      planQueueAfterSongDeleted({
+        queueTracks: [tCur, tNext3, tDup2, tDup3],
+        activeIndex: 0,
+        deletedSongId: "s3",
+        wasPlaying: true,
+        songsById,
+      })
+    ).toEqual({ action: "removeIndices", indices: [1, 3] });
+
+    // 3. Active song deleted while Up next has remaining non-deleted songs (skipping duplicate of deleted song) -> advanceToUpNext
+    const advancePlan = planQueueAfterSongDeleted({
+      queueTracks: [tHist, tCur, tDup2, tNext3],
+      activeIndex: 1,
+      deletedSongId: "s2",
+      wasPlaying: true,
+      songsById,
+    });
+    expect(advancePlan.action).toBe("advanceToUpNext");
+    if (advancePlan.action === "advanceToUpNext") {
+      expect(advancePlan.shouldPlay).toBe(true);
+      expect(advancePlan.tracks.map(extractSongIdFromTrack)).toEqual(["s3"]);
+    }
+
+    // 4. Active song deleted with NO remaining non-deleted Up next (even when earlier history exists) -> stopAndClear (hides Mini-player)
+    expect(
+      planQueueAfterSongDeleted({
+        queueTracks: [tHist, tCur, tDup2],
+        activeIndex: 1,
+        deletedSongId: "s2",
+        wasPlaying: true,
+        songsById,
+      })
+    ).toEqual({ action: "stopAndClear" });
   });
 
   it("reconciles persisted state by preserving duplicate queue items and dropping deleted songs", () => {

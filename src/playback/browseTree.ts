@@ -7,13 +7,14 @@ import type { SqlExecutor } from "../storage/database";
 import {
   getAlbums,
   getArtists,
+  getFolderById,
   getFolders,
   getGenres,
   getSongsByAlbum,
   getSongsByArtist,
   getSongsByFolder,
   getSongsByGenre,
-} from "../storage/spikeLibraryRepo";
+} from "../storage/libraryRepo";
 import { songToBrowseTrack } from "./queueLogic";
 
 function pluralize(count: number, singular: string, plural: string): string {
@@ -131,8 +132,7 @@ export function buildAndroidAutoBrowserConfig(
       "/folders/{id}": async ({ routeParams }): Promise<ResolvedTrack> => {
         const folderId = decodeURIComponent(routeParams?.id ?? "");
         const songs = getSongsByFolder(db, folderId);
-        const folders = getFolders(db);
-        const folder = folders.find((f) => f.id === folderId);
+        const folder = getFolderById(db, folderId);
         return {
           path: `/folders/${encodeURIComponent(folderId)}`,
           title: folder?.name ?? "Folder",

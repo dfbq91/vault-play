@@ -1,0 +1,6 @@
+{
+  "name": "vaultplay-media",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Android native media scanner, tag/codec/artwork parser, and file actions for VaultPlay"
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- Outer primary teal disc centered within Android 12+ 160dp splash safe zone -->
+    <path
+        android:fillColor="#00685F"
+        android:pathData="M144,88 A56,56 0 1,0 144,200 A56,56 0 1,0 144,88 Z" />
+    <!-- Subtle secondary-container inner ring -->
+    <path
+        android:fillColor="#C2EBE3"
+        android:pathData="M144,122 A22,22 0 1,0 144,166 A22,22 0 1,0 144,122 Z" />
+    <!-- Center surface spindle -->
+    <path
+        android:fillColor="#F8F9FF"
+        android:pathData="M144,136 A8,8 0 1,0 144,152 A8,8 0 1,0 144,136 Z" />
+</vector>

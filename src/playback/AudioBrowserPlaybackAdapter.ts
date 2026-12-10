@@ -8,7 +8,6 @@ import {
   getProgress,
   getQueue,
   getRepeatMode,
-  getShuffle,
   invalidateAllContent,
   isCarConnected,
   move,
@@ -24,22 +23,28 @@ import {
   play,
   remove,
   removeUpcomingTracks,
+  reset,
   seekTo,
   setQueue,
   setRepeatMode,
   setShuffle,
   setupPlayer,
+  skip,
   skipToNext,
   skipToPrevious,
   togglePlayback,
+  type Track,
 } from "react-native-audio-browser";
 import type { SqlExecutor } from "../storage/database";
+import { getSongById, getSongsByIds } from "../storage/libraryRepo";
 import {
-  loadPlaybackState,
-  savePlaybackState,
-  updatePlaybackPosition,
+  appendQueueItemAsync,
+  clearQueueItemsAsync,
+  loadPlaybackStateAsync,
+  removeQueueItemAsync,
+  savePlaybackStateAsync,
+  updatePlaybackPositionAsync,
 } from "../storage/playbackStateRepo";
-import { getSongsMap } from "../storage/spikeLibraryRepo";
 import type {
   PlaybackState,
   QueueItem,
@@ -50,6 +55,8 @@ import type {
 import type { PlaybackService, PlaybackSnapshot } from "./PlaybackService";
 import { buildAndroidAutoBrowserConfig } from "./browseTree";
 import {
+  buildContextQueuePlan,
+  buildShuffledContextPlan,
   computeAbsoluteMoveIndices,
   createQueueItemId,
   extractQueueItemFromTrack,
@@ -57,29 +64,50 @@ import {
   findAbsoluteUpNextIndex,
   fromAudioBrowserRepeatMode,
   msToSeconds,
+  planQueueAfterSongDeleted,
   reconcileRestoredState,
+  restoreUnshuffledUpNext,
   secondsToMs,
+  shouldAdvanceToUpNextFromEnded,
+  shuffleArray,
   songToQueueTrack,
   toAudioBrowserRepeatMode,
 } from "./queueLogic";
 
 const POSITION_PERSIST_INTERVAL_MS = 3000;
+const PERSIST_COALESCE_MS = 250;
+const INITIAL_NATIVE_UPCOMING_WINDOW = 100;
+const MAX_PREVIOUS_WINDOW_WHEN_CHUNKING = 20;
+const CHUNK_APPEND_SIZE = 150;
 
 export class AudioBrowserPlaybackAdapter implements PlaybackService {
   private readonly db: SqlExecutor;
   private initialized = false;
   private isRestoring = false;
+  private isMutatingQueue = false;
+  private queueGeneration = 0;
+  private shuffleEnabled = false;
+  private unshuffledUpNextOrder: QueueItem[] = [];
   private listeners = new Set<(snapshot: PlaybackSnapshot) => void>();
   private unsubscribers: Array<() => void> = [];
   private sourceContext: SourceContext = { type: "library", label: "Library" };
   private historySongIds: string[] = [];
   private lastPersistedPositionAt = 0;
+  private songCache = new Map<string, Song>();
+
+  // Coalesced async persistence state (prevents overlapping sync SQLite writes on JS thread)
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPersistQueue = false;
+  private pendingPersistState: PlaybackState | null = null;
+  private persistChain: Promise<void> = Promise.resolve();
+
   private snapshot: PlaybackSnapshot = {
     currentSong: null,
     currentIndex: null,
     upNext: [],
     isPlaying: false,
     isBuffering: false,
+    isEnded: false,
     positionMs: 0,
     durationMs: 0,
     shuffleEnabled: false,
@@ -120,6 +148,9 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       },
     });
 
+    // VaultPlay manages deterministic shuffle order directly on the queue so
+    // Up next, drag-reorder, swipe-to-queue, and Android Auto stay 100% 1:1.
+    setShuffle(false);
     configureBrowser(buildAndroidAutoBrowserConfig(this.db));
     this.attachNativeListeners();
     this.initialized = true;
@@ -142,48 +173,224 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     if (songs.length === 0) {
       return;
     }
-    const clampedIndex = Math.max(0, Math.min(startIndex, songs.length - 1));
+    this.cacheSongs(songs);
+    const plan = buildContextQueuePlan(songs, startIndex, this.shuffleEnabled);
+    const clampedStart = Math.max(0, Math.min(startIndex, songs.length - 1));
+    const currentSong = songs[clampedStart]!;
+    this.applyContextPlan(plan.tracks, plan.startIndex, plan.unshuffledUpNext, currentSong, source);
+  }
+
+  async playContextShuffled(
+    songs: Song[],
+    source: SourceContext
+  ): Promise<void> {
+    await this.setup();
+    if (songs.length === 0) {
+      return;
+    }
+    this.cacheSongs(songs);
+    this.shuffleEnabled = true;
+    const plan = buildShuffledContextPlan(songs);
+    const firstSongId = extractSongIdFromTrack(plan.tracks[plan.startIndex]);
+    const currentSong =
+      (firstSongId ? this.songCache.get(firstSongId) : undefined) ?? songs[0]!;
+    this.applyContextPlan(plan.tracks, plan.startIndex, plan.unshuffledUpNext, currentSong, source);
+  }
+
+  private applyContextPlan(
+    tracks: Track[],
+    startIndex: number,
+    unshuffledUpNext: QueueItem[],
+    currentSong: Song,
+    source: SourceContext
+  ): void {
+    const generation = ++this.queueGeneration;
     this.sourceContext = source;
-    const tracks = songs.map((song) =>
-      songToQueueTrack(song, createQueueItemId(song.id))
-    );
-    setQueue(tracks, clampedIndex, 0);
-    play();
-    this.syncFromNative(true);
+    this.unshuffledUpNextOrder = unshuffledUpNext;
+
+    const fullUpNext: QueueItem[] = [];
+    for (let i = startIndex + 1; i < tracks.length; i += 1) {
+      const item = extractQueueItemFromTrack(tracks[i]!, i);
+      if (item) {
+        fullUpNext.push(item);
+      }
+    }
+
+    const totalUpcoming = tracks.length - 1 - startIndex;
+    const shouldChunk = totalUpcoming > INITIAL_NATIVE_UPCOMING_WINDOW;
+
+    if (!shouldChunk) {
+      this.withQueueMutation(() => {
+        setShuffle(false);
+        setQueue(tracks, startIndex, 0);
+        play();
+      });
+    } else {
+      // Load active track + small previous history + first 100 upcoming immediately so audio
+      // starts in <15ms even in 2,000+ song libraries, then append the rest in background chunks.
+      const windowStart = Math.max(0, startIndex - MAX_PREVIOUS_WINDOW_WHEN_CHUNKING);
+      const windowEnd = Math.min(
+        tracks.length,
+        startIndex + 1 + INITIAL_NATIVE_UPCOMING_WINDOW
+      );
+      const initialTracks = tracks.slice(windowStart, windowEnd);
+      const relativeStartIndex = startIndex - windowStart;
+
+      this.withQueueMutation(() => {
+        setShuffle(false);
+        setQueue(initialTracks, relativeStartIndex, 0);
+        play();
+      });
+
+      const remaining = tracks.slice(windowEnd);
+      if (remaining.length > 0) {
+        this.appendRemainingChunks(remaining, generation);
+      }
+    }
+
+    // Optimistically update snapshot without marshaling all tracks back via getQueue()
+    this.snapshot = {
+      ...this.snapshot,
+      currentSong,
+      currentIndex: shouldChunk
+        ? startIndex - Math.max(0, startIndex - MAX_PREVIOUS_WINDOW_WHEN_CHUNKING)
+        : startIndex,
+      upNext: fullUpNext,
+      isPlaying: true,
+      isBuffering: false,
+      isEnded: false,
+      positionMs: 0,
+      durationMs: currentSong.durationMs,
+      shuffleEnabled: this.shuffleEnabled,
+      sourceContext: this.sourceContext,
+      lastError: null,
+    };
+    this.emit();
+    this.schedulePersist(true);
+  }
+
+  private appendRemainingChunks(remaining: Track[], generation: number): void {
+    let offset = 0;
+    const pump = () => {
+      if (this.queueGeneration !== generation) {
+        return;
+      }
+      const chunk = remaining.slice(offset, offset + CHUNK_APPEND_SIZE);
+      if (chunk.length === 0) {
+        return;
+      }
+      offset += chunk.length;
+      this.withQueueMutation(() => {
+        add(chunk);
+      });
+      if (offset < remaining.length) {
+        setTimeout(pump, 16);
+      }
+    };
+    setTimeout(pump, 16);
   }
 
   async play(): Promise<void> {
     await this.setup();
+    let advanced = false;
+    if (
+      shouldAdvanceToUpNextFromEnded(
+        getPlayback().state,
+        this.snapshot.upNext.length
+      )
+    ) {
+      skipToNext();
+      advanced = true;
+    }
     play();
-    this.syncFromNative(true);
+    if (!advanced) {
+      this.snapshot = { ...this.snapshot, isPlaying: true, isEnded: false };
+      this.emit();
+      this.schedulePersist(false);
+    } else {
+      this.syncFromNative(true, { syncQueue: true, persistQueue: true });
+    }
   }
 
   async pause(): Promise<void> {
     await this.setup();
     pause();
-    this.syncFromNative(true);
+    this.snapshot = { ...this.snapshot, isPlaying: false };
+    this.emit();
+    this.schedulePersist(false);
   }
 
   async togglePlayback(): Promise<void> {
     await this.setup();
+    if (
+      !this.snapshot.isPlaying &&
+      shouldAdvanceToUpNextFromEnded(
+        getPlayback().state,
+        this.snapshot.upNext.length
+      )
+    ) {
+      skipToNext();
+      play();
+      this.syncFromNative(true, { syncQueue: true, persistQueue: true });
+      return;
+    }
+    const nextPlaying = !this.snapshot.isPlaying;
     togglePlayback();
-    this.syncFromNative(true);
+    this.snapshot = {
+      ...this.snapshot,
+      isPlaying: nextPlaying,
+      isEnded: nextPlaying ? false : this.snapshot.isEnded,
+    };
+    this.emit();
+    this.schedulePersist(false);
   }
 
   async seekToMs(positionMs: number): Promise<void> {
     await this.setup();
-    seekTo(msToSeconds(positionMs));
-    updatePlaybackPosition(this.db, positionMs);
+    const clamped = Math.max(0, Math.round(positionMs));
+    seekTo(msToSeconds(clamped));
     this.snapshot = {
       ...this.snapshot,
-      positionMs: Math.max(0, Math.round(positionMs)),
+      positionMs: clamped,
     };
     this.emit();
+    this.lastPersistedPositionAt = Date.now();
+    this.enqueueDbOp(() => updatePlaybackPositionAsync(this.db, clamped));
   }
 
   async skipToNext(): Promise<void> {
     await this.setup();
+    const shouldResumeAfterEnded = shouldAdvanceToUpNextFromEnded(
+      getPlayback().state,
+      this.snapshot.upNext.length
+    );
     skipToNext();
+    if (shouldResumeAfterEnded) {
+      play();
+    }
+    // Optimistically advance snapshot when we know the next track; native listener confirms
+    const nextItem = this.snapshot.upNext[0];
+    if (nextItem) {
+      const nextSong = this.resolveSong(nextItem.songId);
+      if (nextSong) {
+        this.snapshot = {
+          ...this.snapshot,
+          currentSong: nextSong,
+          currentIndex:
+            this.snapshot.currentIndex !== null
+              ? this.snapshot.currentIndex + 1
+              : null,
+          upNext: this.snapshot.upNext.slice(1),
+          positionMs: 0,
+          durationMs: nextSong.durationMs,
+          isEnded: false,
+          isPlaying: shouldResumeAfterEnded ? true : this.snapshot.isPlaying,
+        };
+        this.emit();
+        this.schedulePersist(true);
+        return;
+      }
+    }
     this.syncFromNative(true);
   }
 
@@ -193,25 +400,166 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     this.syncFromNative(true);
   }
 
+  async skipToUpNextIndex(upNextIndex: number): Promise<void> {
+    await this.setup();
+    if (upNextIndex < 0 || upNextIndex >= this.snapshot.upNext.length) {
+      return;
+    }
+    const activeIndex = getActiveTrackIndex();
+    if (activeIndex === undefined || activeIndex < 0) {
+      return;
+    }
+    const targetItem = this.snapshot.upNext[upNextIndex]!;
+    const absIndex = activeIndex + 1 + upNextIndex;
+    const prevSongId = this.snapshot.currentSong?.id;
+    if (prevSongId) {
+      this.historySongIds = [...this.historySongIds.slice(-49), prevSongId];
+    }
+
+    this.withQueueMutation(() => {
+      skip(absIndex, 0);
+      play();
+    });
+
+    const targetSong = this.resolveSong(targetItem.songId);
+    const nextUpNext = this.snapshot.upNext.slice(upNextIndex + 1);
+    this.snapshot = {
+      ...this.snapshot,
+      currentSong: targetSong ?? this.snapshot.currentSong,
+      currentIndex: absIndex,
+      upNext: nextUpNext,
+      isPlaying: true,
+      isEnded: false,
+      positionMs: 0,
+      durationMs: targetSong?.durationMs ?? this.snapshot.durationMs,
+    };
+    this.emit();
+    this.schedulePersist(true);
+  }
+
   async setShuffle(enabled: boolean): Promise<void> {
     await this.setup();
-    setShuffle(enabled);
-    this.syncFromNative(true);
+    setShuffle(false);
+    if (enabled === this.shuffleEnabled) {
+      return;
+    }
+
+    this.shuffleEnabled = enabled;
+    const currentUpNext = this.snapshot.upNext;
+    let nextUpNext = currentUpNext;
+
+    if (currentUpNext.length > 1) {
+      if (enabled) {
+        this.unshuffledUpNextOrder = [...currentUpNext];
+        nextUpNext = shuffleArray(currentUpNext);
+      } else {
+        nextUpNext = restoreUnshuffledUpNext(
+          currentUpNext,
+          this.unshuffledUpNextOrder
+        );
+        this.unshuffledUpNextOrder = [];
+      }
+      this.replaceNativeUpcomingTracks(nextUpNext);
+    } else if (!enabled) {
+      this.unshuffledUpNextOrder = [];
+    }
+
+    this.snapshot = {
+      ...this.snapshot,
+      shuffleEnabled: this.shuffleEnabled,
+      upNext: nextUpNext,
+    };
+    this.emit();
+    this.schedulePersist(true);
   }
 
   async setRepeatMode(mode: RepeatMode): Promise<void> {
     await this.setup();
     setRepeatMode(toAudioBrowserRepeatMode(mode));
-    this.syncFromNative(true);
+    this.snapshot = {
+      ...this.snapshot,
+      repeatMode: mode,
+    };
+    this.emit();
+    this.schedulePersist(false);
   }
 
   async appendToQueue(song: Song): Promise<QueueItem> {
     await this.setup();
+    this.songCache.set(song.id, song);
     const queueItemId = createQueueItemId(song.id);
     const track = songToQueueTrack(song, queueItemId);
+    const newItem: QueueItem = { queueItemId, songId: song.id };
+
+    if (this.snapshot.currentSong !== null) {
+      this.withQueueMutation(() => {
+        add(track);
+      });
+      this.snapshot = {
+        ...this.snapshot,
+        upNext: [...this.snapshot.upNext, newItem],
+      };
+      this.emit();
+
+      // Fast incremental 1-row SQLite append when no full queue rewrite is queued
+      if (!this.pendingPersistQueue) {
+        this.enqueueDbOp(() => appendQueueItemAsync(this.db, newItem));
+      } else {
+        this.schedulePersist(true);
+      }
+      return newItem;
+    }
+
+    // Queue was empty -> let native load it as active track
     add(track);
     this.syncFromNative(true);
-    return { queueItemId, songId: song.id };
+    return newItem;
+  }
+
+  async undoAppendToQueue(queueItemId: string): Promise<void> {
+    await this.setup();
+    const activeIndex = getActiveTrackIndex();
+    if (activeIndex !== undefined) {
+      const absUpNext = findAbsoluteUpNextIndex(
+        activeIndex,
+        this.snapshot.upNext,
+        queueItemId
+      );
+      if (absUpNext !== -1) {
+        this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+          (item) => item.queueItemId !== queueItemId
+        );
+        this.withQueueMutation(() => {
+          remove(absUpNext);
+        });
+        this.snapshot = {
+          ...this.snapshot,
+          upNext: this.snapshot.upNext.filter(
+            (item) => item.queueItemId !== queueItemId
+          ),
+        };
+        this.emit();
+        if (!this.pendingPersistQueue) {
+          this.enqueueDbOp(() => removeQueueItemAsync(this.db, queueItemId));
+        } else {
+          this.schedulePersist(true);
+        }
+        return;
+      }
+    }
+
+    // Handle undoing an append that loaded the sole track into an empty queue
+    const queue = getQueue();
+    if (queue.length === 1 && queue[0]) {
+      const onlyItem = extractQueueItemFromTrack(queue[0], 0);
+      if (onlyItem?.queueItemId === queueItemId) {
+        this.withQueueMutation(() => {
+          reset();
+        });
+        this.unshuffledUpNextOrder = [];
+        this.syncFromNative(true);
+      }
+    }
   }
 
   async moveUpNextItem(
@@ -232,8 +580,20 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     if (!indices) {
       return;
     }
-    move(indices.fromAbsolute, indices.toAbsolute);
-    this.syncFromNative(true);
+    this.withQueueMutation(() => {
+      move(indices.fromAbsolute, indices.toAbsolute);
+    });
+    const nextUpNext = [...this.snapshot.upNext];
+    const [moved] = nextUpNext.splice(fromUpNextIndex, 1);
+    if (moved) {
+      nextUpNext.splice(toUpNextIndex, 0, moved);
+    }
+    this.snapshot = {
+      ...this.snapshot,
+      upNext: nextUpNext,
+    };
+    this.emit();
+    this.schedulePersist(true);
   }
 
   async removeUpNextItem(queueItemId: string): Promise<void> {
@@ -250,13 +610,94 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     if (absIndex === -1) {
       return;
     }
-    remove(absIndex);
-    this.syncFromNative(true);
+    this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+      (item) => item.queueItemId !== queueItemId
+    );
+    this.withQueueMutation(() => {
+      remove(absIndex);
+    });
+    this.snapshot = {
+      ...this.snapshot,
+      upNext: this.snapshot.upNext.filter(
+        (item) => item.queueItemId !== queueItemId
+      ),
+    };
+    this.emit();
+    if (!this.pendingPersistQueue) {
+      this.enqueueDbOp(() => removeQueueItemAsync(this.db, queueItemId));
+    } else {
+      this.schedulePersist(true);
+    }
   }
 
   async clearUpNext(): Promise<void> {
     await this.setup();
-    removeUpcomingTracks();
+    this.queueGeneration += 1;
+    this.unshuffledUpNextOrder = [];
+    this.withQueueMutation(() => {
+      removeUpcomingTracks();
+    });
+    this.snapshot = {
+      ...this.snapshot,
+      upNext: [],
+    };
+    this.emit();
+    if (!this.pendingPersistQueue) {
+      this.enqueueDbOp(() => clearQueueItemsAsync(this.db));
+    } else {
+      this.schedulePersist(true);
+    }
+  }
+
+  async handleSongDeleted(songId: string): Promise<void> {
+    await this.setup();
+    this.queueGeneration += 1;
+    this.songCache.delete(songId);
+    this.historySongIds = this.historySongIds.filter((id) => id !== songId);
+    this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+      (item) => item.songId !== songId
+    );
+
+    const queueTracks = getQueue();
+    const activeIndex = getActiveTrackIndex() ?? null;
+    const wasPlaying = getPlayingState().playing;
+    const queueSongIds: string[] = [];
+    for (const track of queueTracks) {
+      const id = extractSongIdFromTrack(track);
+      if (id) {
+        queueSongIds.push(id);
+      }
+    }
+    const songsById = getSongsByIds(this.db, queueSongIds);
+
+    const plan = planQueueAfterSongDeleted({
+      queueTracks,
+      activeIndex,
+      deletedSongId: songId,
+      wasPlaying,
+      songsById,
+    });
+
+    if (plan.action === "none") {
+      return;
+    }
+
+    this.withQueueMutation(() => {
+      if (plan.action === "removeIndices") {
+        remove(plan.indices);
+      } else if (plan.action === "advanceToUpNext") {
+        setShuffle(false);
+        setQueue(plan.tracks, 0, 0);
+        if (plan.shouldPlay) {
+          play();
+        } else {
+          pause();
+        }
+      } else if (plan.action === "stopAndClear") {
+        reset();
+      }
+    });
+
     this.syncFromNative(true);
   }
 
@@ -268,12 +709,22 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       return true;
     }
 
-    const saved = loadPlaybackState(this.db);
+    const saved = await loadPlaybackStateAsync(this.db);
     if (!saved) {
       return false;
     }
 
-    const songsById = getSongsMap(this.db);
+    const neededIds: string[] = [];
+    if (saved.currentSongId) {
+      neededIds.push(saved.currentSongId);
+    }
+    for (const item of saved.upNext) {
+      neededIds.push(item.songId);
+    }
+    const songsById = getSongsByIds(this.db, neededIds);
+    for (const song of songsById.values()) {
+      this.songCache.set(song.id, song);
+    }
     const plan = reconcileRestoredState(saved, songsById);
     if (!plan) {
       return false;
@@ -283,7 +734,9 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     try {
       this.sourceContext = saved.sourceContext;
       this.historySongIds = saved.historySongIds;
-      setShuffle(saved.shuffleEnabled);
+      this.shuffleEnabled = saved.shuffleEnabled;
+      this.unshuffledUpNextOrder = [];
+      setShuffle(false);
       setRepeatMode(toAudioBrowserRepeatMode(saved.repeatMode));
       setQueue(plan.tracks, plan.startIndex, plan.startPositionSec);
       // Always restore paused so reopening the app never blasts audio unexpectedly.
@@ -292,8 +745,43 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       this.isRestoring = false;
     }
 
-    this.syncFromNative(false);
+    this.snapshot = {
+      currentSong: plan.currentSong,
+      currentIndex: plan.startIndex,
+      upNext: plan.upNext,
+      isPlaying: false,
+      isBuffering: false,
+      isEnded: false,
+      positionMs: secondsToMs(plan.startPositionSec),
+      durationMs: plan.currentSong.durationMs,
+      shuffleEnabled: this.shuffleEnabled,
+      repeatMode: saved.repeatMode,
+      sourceContext: this.sourceContext,
+      carConnected: isCarConnected(),
+      lastError: null,
+    };
+    this.emit();
     return true;
+  }
+
+  async flushPendingPersistence(): Promise<void> {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    if (this.pendingPersistState) {
+      const state = this.pendingPersistState;
+      const persistQueue = this.pendingPersistQueue;
+      this.pendingPersistState = null;
+      this.pendingPersistQueue = false;
+      this.enqueueDbOp(() =>
+        savePlaybackStateAsync(this.db, state, { persistQueue })
+      );
+    } else if (this.snapshot.currentSong) {
+      const pos = this.snapshot.positionMs;
+      this.enqueueDbOp(() => updatePlaybackPositionAsync(this.db, pos));
+    }
+    await this.persistChain;
   }
 
   getSnapshot(): PlaybackSnapshot {
@@ -308,80 +796,242 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     };
   }
 
+  private cacheSongs(songs: readonly Song[]): void {
+    if (this.songCache.size > 5000) {
+      this.songCache.clear();
+    }
+    for (let i = 0; i < songs.length; i += 1) {
+      const s = songs[i]!;
+      this.songCache.set(s.id, s);
+    }
+  }
+
+  private resolveSong(songId: string): Song | null {
+    if (this.snapshot.currentSong?.id === songId) {
+      return this.snapshot.currentSong;
+    }
+    const cached = this.songCache.get(songId);
+    if (cached) {
+      return cached;
+    }
+    const fromDb = getSongById(this.db, songId);
+    if (fromDb) {
+      this.songCache.set(fromDb.id, fromDb);
+    }
+    return fromDb;
+  }
+
+  private withQueueMutation(fn: () => void): void {
+    this.isMutatingQueue = true;
+    try {
+      fn();
+    } finally {
+      this.isMutatingQueue = false;
+    }
+  }
+
+  private buildPersistedState(): PlaybackState {
+    return {
+      currentSongId: this.snapshot.currentSong?.id ?? null,
+      upNext: this.snapshot.upNext,
+      historySongIds: this.historySongIds,
+      isPlaying: this.snapshot.isPlaying,
+      positionMs: this.snapshot.positionMs,
+      shuffleEnabled: this.shuffleEnabled,
+      repeatMode: this.snapshot.repeatMode,
+      sourceContext: this.sourceContext,
+    };
+  }
+
+  private schedulePersist(persistQueue: boolean): void {
+    if (this.isRestoring || this.isMutatingQueue) {
+      return;
+    }
+    this.pendingPersistState = this.buildPersistedState();
+    this.pendingPersistQueue = this.pendingPersistQueue || persistQueue;
+    this.lastPersistedPositionAt = Date.now();
+
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+    }
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      const state = this.pendingPersistState;
+      const shouldWriteQueue = this.pendingPersistQueue;
+      this.pendingPersistState = null;
+      this.pendingPersistQueue = false;
+      if (!state) {
+        return;
+      }
+      this.enqueueDbOp(() =>
+        savePlaybackStateAsync(this.db, state, {
+          persistQueue: shouldWriteQueue,
+        })
+      );
+    }, PERSIST_COALESCE_MS);
+  }
+
+  private enqueueDbOp(op: () => Promise<void>): void {
+    this.persistChain = this.persistChain
+      .then(() => op())
+      .catch((err) => {
+        console.warn("[VaultPlay] Async playback persistence failed:", err);
+      });
+  }
+
+  /**
+   * Atomically replaces upcoming native tracks after the active track without
+   * disturbing or glitching the currently playing item.
+   */
+  private replaceNativeUpcomingTracks(nextUpNext: QueueItem[]): void {
+    const missingIds: string[] = [];
+    for (const item of nextUpNext) {
+      if (!this.songCache.has(item.songId)) {
+        missingIds.push(item.songId);
+      }
+    }
+    if (missingIds.length > 0) {
+      const fetched = getSongsByIds(this.db, missingIds);
+      for (const song of fetched.values()) {
+        this.songCache.set(song.id, song);
+      }
+    }
+
+    const tracks = nextUpNext
+      .map((item) => {
+        const song = this.songCache.get(item.songId);
+        return song ? songToQueueTrack(song, item.queueItemId) : null;
+      })
+      .filter((t): t is NonNullable<typeof t> => t !== null);
+
+    const generation = ++this.queueGeneration;
+    this.withQueueMutation(() => {
+      removeUpcomingTracks();
+      if (tracks.length <= INITIAL_NATIVE_UPCOMING_WINDOW) {
+        if (tracks.length > 0) {
+          add(tracks);
+        }
+      } else {
+        add(tracks.slice(0, INITIAL_NATIVE_UPCOMING_WINDOW));
+        this.appendRemainingChunks(
+          tracks.slice(INITIAL_NATIVE_UPCOMING_WINDOW),
+          generation
+        );
+      }
+    });
+  }
+
   private attachNativeListeners(): void {
     for (const unsub of this.unsubscribers) {
       unsub();
     }
     this.unsubscribers = [
       onActiveTrackChanged.addListener((event) => {
+        if (this.isMutatingQueue) return;
         const prevSongId = extractSongIdFromTrack(event.lastTrack);
         if (prevSongId) {
           this.historySongIds = [...this.historySongIds.slice(-49), prevSongId];
         }
-        this.syncFromNative(true);
+        this.syncFromNative(true, { syncQueue: true, persistQueue: true });
       }),
       onQueueChanged.addListener(() => {
-        this.syncFromNative(true);
+        if (this.isMutatingQueue) return;
+        this.syncFromNative(true, { syncQueue: true, persistQueue: true });
       }),
       onPlaybackChanged.addListener(() => {
-        this.syncFromNative(true);
+        if (this.isMutatingQueue) return;
+        this.syncFromNative(true, { syncQueue: false, persistQueue: false });
       }),
       onPlayingState.addListener(() => {
-        this.syncFromNative(true);
+        if (this.isMutatingQueue) return;
+        this.syncFromNative(true, { syncQueue: false, persistQueue: false });
       }),
       onRepeatModeChanged.addListener(() => {
-        this.syncFromNative(true);
+        if (this.isMutatingQueue) return;
+        this.syncFromNative(true, { syncQueue: false, persistQueue: false });
       }),
-      onShuffleChanged.addListener(() => {
-        this.syncFromNative(true);
+      onShuffleChanged.addListener((nativeEnabled) => {
+        // Keep ExoPlayer native shuffle off and route external shuffle requests through VaultPlay.
+        if (nativeEnabled && !this.isRestoring && !this.isMutatingQueue) {
+          setShuffle(false);
+          void this.setShuffle(!this.shuffleEnabled);
+        }
       }),
       onCarConnectedChanged.addListener(() => {
-        this.syncFromNative(false);
+        this.syncFromNative(false, { syncQueue: false, persistQueue: false });
       }),
       onProgressUpdated.addListener((progress) => {
         const positionMs = secondsToMs(progress.position);
         const durationMs = secondsToMs(progress.duration);
+        const nextDuration =
+          durationMs > 0 ? durationMs : this.snapshot.durationMs;
+        if (
+          this.snapshot.positionMs === positionMs &&
+          this.snapshot.durationMs === nextDuration
+        ) {
+          return;
+        }
         this.snapshot = {
           ...this.snapshot,
           positionMs,
-          durationMs: durationMs > 0 ? durationMs : this.snapshot.durationMs,
+          durationMs: nextDuration,
         };
         const now = Date.now();
         if (now - this.lastPersistedPositionAt >= POSITION_PERSIST_INTERVAL_MS) {
           this.lastPersistedPositionAt = now;
-          updatePlaybackPosition(this.db, positionMs);
+          this.enqueueDbOp(() => updatePlaybackPositionAsync(this.db, positionMs));
         }
         this.emit();
       }),
     ];
   }
 
-  private syncFromNative(persist: boolean): void {
-    const queue = getQueue();
+  private isSameQueue(a: QueueItem[], b: QueueItem[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i]?.queueItemId !== b[i]?.queueItemId || a[i]?.songId !== b[i]?.songId) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private syncFromNative(
+    persist: boolean,
+    options?: { syncQueue?: boolean; persistQueue?: boolean }
+  ): void {
+    const syncQueue = options?.syncQueue ?? true;
     const activeTrack = getActiveTrack();
     const activeIndex = getActiveTrackIndex();
     const playingState = getPlayingState();
     const playback = getPlayback();
     const progress = getProgress();
-    const shuffleEnabled = getShuffle();
     const repeatMode = fromAudioBrowserRepeatMode(getRepeatMode());
     const carConnected = isCarConnected();
 
-    const songsById = getSongsMap(this.db);
     const activeSongId = extractSongIdFromTrack(activeTrack);
-    const currentSong = activeSongId ? (songsById.get(activeSongId) ?? null) : null;
+    const currentSong = activeSongId ? this.resolveSong(activeSongId) : null;
 
-    const upNext: QueueItem[] = [];
-    if (activeIndex !== undefined && activeIndex >= 0) {
-      for (let i = activeIndex + 1; i < queue.length; i += 1) {
-        const track = queue[i];
-        if (!track) {
-          continue;
+    let upNext = this.snapshot.upNext;
+    let queueChanged = false;
+    if (syncQueue) {
+      const queue = getQueue();
+      const nextUpNext: QueueItem[] = [];
+      if (activeIndex !== undefined && activeIndex >= 0) {
+        for (let i = activeIndex + 1; i < queue.length; i += 1) {
+          const track = queue[i];
+          if (!track) {
+            continue;
+          }
+          const item = extractQueueItemFromTrack(track, i);
+          if (item) {
+            nextUpNext.push(item);
+          }
         }
-        const item = extractQueueItemFromTrack(track, i);
-        if (item) {
-          upNext.push(item);
-        }
+      }
+      if (!this.isSameQueue(this.snapshot.upNext, nextUpNext)) {
+        upNext = nextUpNext;
+        queueChanged = true;
       }
     }
 
@@ -394,37 +1044,47 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     const durationMs =
       secondsToMs(progress.duration) || currentSong?.durationMs || 0;
 
+    const prev = this.snapshot;
+    const changed =
+      prev.currentSong?.id !== currentSong?.id ||
+      prev.currentIndex !== (activeIndex ?? null) ||
+      queueChanged ||
+      prev.isPlaying !== playingState.playing ||
+      prev.isBuffering !== playingState.buffering ||
+      prev.isEnded !== (playback.state === "ended") ||
+      prev.positionMs !== positionMs ||
+      prev.durationMs !== durationMs ||
+      prev.shuffleEnabled !== this.shuffleEnabled ||
+      prev.repeatMode !== repeatMode ||
+      prev.sourceContext.type !== this.sourceContext.type ||
+      prev.sourceContext.label !== this.sourceContext.label ||
+      prev.carConnected !== carConnected ||
+      prev.lastError !== lastError;
+
     this.snapshot = {
       currentSong,
       currentIndex: activeIndex ?? null,
       upNext,
       isPlaying: playingState.playing,
       isBuffering: playingState.buffering,
+      isEnded: playback.state === "ended",
       positionMs,
       durationMs,
-      shuffleEnabled,
+      shuffleEnabled: this.shuffleEnabled,
       repeatMode,
       sourceContext: this.sourceContext,
       carConnected,
       lastError,
     };
 
-    if (persist && !this.isRestoring) {
-      const persisted: PlaybackState = {
-        currentSongId: currentSong?.id ?? activeSongId,
-        upNext,
-        historySongIds: this.historySongIds,
-        isPlaying: playingState.playing,
-        positionMs,
-        shuffleEnabled,
-        repeatMode,
-        sourceContext: this.sourceContext,
-      };
-      savePlaybackState(this.db, persisted);
-      this.lastPersistedPositionAt = Date.now();
+    if (persist && !this.isRestoring && !this.isMutatingQueue) {
+      const shouldPersistQueue = (options?.persistQueue ?? true) && queueChanged;
+      this.schedulePersist(shouldPersistQueue);
     }
 
-    this.emit();
+    if (changed) {
+      this.emit();
+    }
   }
 
   private emit(): void {

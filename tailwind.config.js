@@ -6,6 +6,7 @@ module.exports = {
     extend: {
       colors: {
         // Active v1 semantic tokens (Daylight & Teal Light)
+        // Keeping semantic names allows Midnight & Teal Dark mode post-v1 without screen refactors
         primary: "#00685F",
         "on-primary": "#FFFFFF",
         "primary-container": "#008378",
@@ -34,6 +35,28 @@ module.exports = {
         "inverse-surface": "#213145",
         "inverse-on-surface": "#EAF1FF",
         "inverse-primary": "#6BD8CB",
+      },
+      fontFamily: {
+        headline: ["RedHatDisplay_700Bold"],
+        "headline-semibold": ["RedHatDisplay_600SemiBold"],
+        title: ["Commissioner_600SemiBold"],
+        body: ["Commissioner_400Regular"],
+        "body-semibold": ["Commissioner_600SemiBold"],
+        label: ["Commissioner_600SemiBold"],
+        mono: ["RedHatMono_500Medium"],
+      },
+      fontSize: {
+        "display-lg-mobile": ["28px", { lineHeight: "34px" }],
+        "headline-lg": ["24px", { lineHeight: "30px" }],
+        "headline-md": ["20px", { lineHeight: "26px" }],
+        "title-lg": ["18px", { lineHeight: "24px" }],
+        "title-md": ["16px", { lineHeight: "22px" }],
+        "body-lg": ["15px", { lineHeight: "22px" }],
+        "body-md": ["14px", { lineHeight: "20px" }],
+        "label-lg": ["14px", { lineHeight: "20px" }],
+        "label-md": ["12px", { lineHeight: "16px" }],
+        "mono-md": ["13px", { lineHeight: "18px" }],
+        "mono-sm": ["12px", { lineHeight: "16px" }],
       },
       borderRadius: {
         sm: "4px",

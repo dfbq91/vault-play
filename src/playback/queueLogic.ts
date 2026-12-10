@@ -141,6 +141,134 @@ export function extractQueueItemFromTrack(
 }
 
 /**
+ * Pure Fisher-Yates shuffle returning a new array without mutating input.
+ */
+export function shuffleArray<T>(
+  items: readonly T[],
+  rng: () => number = Math.random
+): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.max(0, Math.min(0.999999999, rng())) * (i + 1));
+    const tmp = out[i]!;
+    out[i] = out[j]!;
+    out[j] = tmp;
+  }
+  return out;
+}
+
+export interface ContextQueuePlan {
+  tracks: Track[];
+  startIndex: number;
+  unshuffledUpNext: QueueItem[];
+}
+
+/**
+ * Builds the native queue for `playContext(songs, startIndex)`.
+ * When VaultPlay Shuffle is ON, places the tapped song first (index 0),
+ * shuffles all remaining context songs directly into the native queue so
+ * `Up next` and Android Auto match playback order 1:1, and retains the
+ * original unshuffled order so toggling Shuffle OFF restores it cleanly.
+ */
+export function buildContextQueuePlan(
+  songs: readonly Song[],
+  startIndex: number,
+  shuffleEnabled: boolean,
+  rng: () => number = Math.random
+): ContextQueuePlan {
+  if (songs.length === 0) {
+    return { tracks: [], startIndex: 0, unshuffledUpNext: [] };
+  }
+
+  const clamped = Math.max(0, Math.min(startIndex, songs.length - 1));
+  const entries = songs.map((song) => {
+    const queueItemId = createQueueItemId(song.id);
+    return {
+      song,
+      item: { queueItemId, songId: song.id } as QueueItem,
+      track: songToQueueTrack(song, queueItemId),
+    };
+  });
+
+  if (!shuffleEnabled) {
+    return {
+      tracks: entries.map((e) => e.track),
+      startIndex: clamped,
+      unshuffledUpNext: entries.slice(clamped + 1).map((e) => e.item),
+    };
+  }
+
+  const chosen = entries[clamped]!;
+  const linearRemaining = [
+    ...entries.slice(clamped + 1),
+    ...entries.slice(0, clamped),
+  ];
+  const shuffledRemaining = shuffleArray(linearRemaining, rng);
+
+  return {
+    tracks: [chosen.track, ...shuffledRemaining.map((e) => e.track)],
+    startIndex: 0,
+    unshuffledUpNext: linearRemaining.map((e) => e.item),
+  };
+}
+
+/**
+ * Builds a shuffled queue when the user taps a "Shuffle" action button.
+ */
+export function buildShuffledContextPlan(
+  songs: readonly Song[],
+  rng: () => number = Math.random
+): ContextQueuePlan {
+  if (songs.length === 0) {
+    return { tracks: [], startIndex: 0, unshuffledUpNext: [] };
+  }
+  const pickIndex = Math.floor(
+    Math.max(0, Math.min(0.999999999, rng())) * songs.length
+  );
+  return buildContextQueuePlan(songs, pickIndex, true, rng);
+}
+
+/**
+ * Restores linear order when toggling Shuffle OFF:
+ * - Preserves only items still present in `currentUpNext` (excluding played or removed slots).
+ * - Places items from `originalUnshuffled` back in their original order.
+ * - Keeps any manually queued items added while Shuffle was ON at the end in their current order.
+ */
+export function restoreUnshuffledUpNext(
+  currentUpNext: readonly QueueItem[],
+  originalUnshuffled: readonly QueueItem[]
+): QueueItem[] {
+  if (currentUpNext.length <= 1) {
+    return [...currentUpNext];
+  }
+
+  const activeById = new Map<string, QueueItem>();
+  for (const item of currentUpNext) {
+    activeById.set(item.queueItemId, item);
+  }
+
+  const restored: QueueItem[] = [];
+  const placed = new Set<string>();
+
+  for (const orig of originalUnshuffled) {
+    const stillActive = activeById.get(orig.queueItemId);
+    if (stillActive && !placed.has(stillActive.queueItemId)) {
+      restored.push(stillActive);
+      placed.add(stillActive.queueItemId);
+    }
+  }
+
+  for (const item of currentUpNext) {
+    if (!placed.has(item.queueItemId)) {
+      restored.push(item);
+      placed.add(item.queueItemId);
+    }
+  }
+
+  return restored;
+}
+
+/**
  * Converts Up next indices (0-based relative to items AFTER the active song)
  * to absolute queue indices for AudioBrowser.move(from, to).
  */
@@ -176,6 +304,91 @@ export function findAbsoluteUpNextIndex(
     return -1;
   }
   return activeIndex + 1 + rel;
+}
+
+/**
+ * When a queue finished naturally (PlaybackState.ENDED) and the user subsequently
+ * appended songs to Up next, tapping Play or Next should advance to the appended
+ * song and start playback rather than leaving it stalled at the end.
+ */
+export function shouldAdvanceToUpNextFromEnded(
+  playbackState: string,
+  upNextLength: number
+): boolean {
+  return playbackState === "ended" && upNextLength > 0;
+}
+
+export type SongDeletionQueuePlan =
+  | { action: "none" }
+  | { action: "removeIndices"; indices: number[] }
+  | { action: "advanceToUpNext"; tracks: Track[]; shouldPlay: boolean }
+  | { action: "stopAndClear" };
+
+/**
+ * Plans exact native queue mutations when a song file is physically deleted (FR-6):
+ * - If not currently playing: removes all duplicate occurrences from queue without interrupting playback.
+ * - If currently playing and non-deleted Up next songs remain: advances to the first remaining Up next song.
+ * - If currently playing and Up next has no remaining songs: clears & stops cleanly so the Mini-player hides.
+ */
+export function planQueueAfterSongDeleted(params: {
+  queueTracks: readonly Track[];
+  activeIndex: number | null;
+  deletedSongId: string;
+  wasPlaying: boolean;
+  songsById: Map<string, Song>;
+}): SongDeletionQueuePlan {
+  const { queueTracks, activeIndex, deletedSongId, wasPlaying, songsById } =
+    params;
+
+  if (queueTracks.length === 0) {
+    return { action: "none" };
+  }
+
+  const activeTrack =
+    activeIndex !== null && activeIndex >= 0 && activeIndex < queueTracks.length
+      ? queueTracks[activeIndex]
+      : undefined;
+  const activeSongId = extractSongIdFromTrack(activeTrack);
+
+  if (activeSongId !== deletedSongId) {
+    const indices: number[] = [];
+    for (let i = 0; i < queueTracks.length; i += 1) {
+      if (extractSongIdFromTrack(queueTracks[i]) === deletedSongId) {
+        indices.push(i);
+      }
+    }
+    return indices.length > 0
+      ? { action: "removeIndices", indices }
+      : { action: "none" };
+  }
+
+  // Currently playing song was deleted: inspect remaining Up next items
+  const remainingUpNextTracks: Track[] = [];
+  const startUpcoming = activeIndex !== null && activeIndex >= 0 ? activeIndex + 1 : 0;
+  for (let i = startUpcoming; i < queueTracks.length; i += 1) {
+    const track = queueTracks[i];
+    if (!track) continue;
+    const item = extractQueueItemFromTrack(track, i);
+    if (!item || item.songId === deletedSongId) {
+      continue;
+    }
+    const song = songsById.get(item.songId);
+    if (song) {
+      remainingUpNextTracks.push(songToQueueTrack(song, item.queueItemId));
+    } else {
+      remainingUpNextTracks.push(track);
+    }
+  }
+
+  if (remainingUpNextTracks.length === 0) {
+    return { action: "stopAndClear" };
+  }
+
+  return {
+    action: "advanceToUpNext",
+    tracks: remainingUpNextTracks,
+    shouldPlay: wasPlaying,
+  };
 }
 
 export interface ReconciledRestorePlan {
