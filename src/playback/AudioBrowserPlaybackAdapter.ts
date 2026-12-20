@@ -57,12 +57,15 @@ import { buildAndroidAutoBrowserConfig } from "./browseTree";
 import {
   buildContextQueuePlan,
   buildShuffledContextPlan,
+  classifyNativeQueue,
   computeAbsoluteMoveIndices,
-  createQueueItemId,
+  createManualQueueItemId,
   extractQueueItemFromTrack,
   extractSongIdFromTrack,
   findAbsoluteUpNextIndex,
   fromAudioBrowserRepeatMode,
+  isManualQueueItemId,
+  MANUAL_QUEUE_ITEM_PREFIX,
   msToSeconds,
   planQueueAfterSongDeleted,
   reconcileRestoredState,
@@ -87,7 +90,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
   private isMutatingQueue = false;
   private queueGeneration = 0;
   private shuffleEnabled = false;
-  private unshuffledUpNextOrder: QueueItem[] = [];
+  private playingManualQueue = false;
+  private contextUpNext: QueueItem[] = [];
+  private unshuffledContextUpNext: QueueItem[] = [];
+  private isChunkingContext = false;
   private listeners = new Set<(snapshot: PlaybackSnapshot) => void>();
   private unsubscribers: Array<() => void> = [];
   private sourceContext: SourceContext = { type: "library", label: "Library" };
@@ -206,15 +212,18 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
   ): void {
     const generation = ++this.queueGeneration;
     this.sourceContext = source;
-    this.unshuffledUpNextOrder = unshuffledUpNext;
+    this.playingManualQueue = false;
+    this.isChunkingContext = false;
+    this.unshuffledContextUpNext = unshuffledUpNext;
 
-    const fullUpNext: QueueItem[] = [];
+    const fullContextUpNext: QueueItem[] = [];
     for (let i = startIndex + 1; i < tracks.length; i += 1) {
       const item = extractQueueItemFromTrack(tracks[i]!, i);
       if (item) {
-        fullUpNext.push(item);
+        fullContextUpNext.push(item);
       }
     }
+    this.contextUpNext = fullContextUpNext;
 
     const totalUpcoming = tracks.length - 1 - startIndex;
     const shouldChunk = totalUpcoming > INITIAL_NATIVE_UPCOMING_WINDOW;
@@ -244,18 +253,20 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
 
       const remaining = tracks.slice(windowEnd);
       if (remaining.length > 0) {
+        this.isChunkingContext = true;
         this.appendRemainingChunks(remaining, generation);
       }
     }
 
-    // Optimistically update snapshot without marshaling all tracks back via getQueue()
+    // Separate manual queue starts empty when playing from a tab/context;
+    // native playback still advances through the tab's songs automatically.
     this.snapshot = {
       ...this.snapshot,
       currentSong,
       currentIndex: shouldChunk
         ? startIndex - Math.max(0, startIndex - MAX_PREVIOUS_WINDOW_WHEN_CHUNKING)
         : startIndex,
-      upNext: fullUpNext,
+      upNext: [],
       isPlaying: true,
       isBuffering: false,
       isEnded: false,
@@ -277,6 +288,7 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       }
       const chunk = remaining.slice(offset, offset + CHUNK_APPEND_SIZE);
       if (chunk.length === 0) {
+        this.isChunkingContext = false;
         return;
       }
       offset += chunk.length;
@@ -285,6 +297,8 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       });
       if (offset < remaining.length) {
         setTimeout(pump, 16);
+      } else {
+        this.isChunkingContext = false;
       }
     };
     setTimeout(pump, 16);
@@ -299,6 +313,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
         this.snapshot.upNext.length
       )
     ) {
+      this.playingManualQueue = true;
+      this.contextUpNext = [];
+      this.unshuffledContextUpNext = [];
+      this.isChunkingContext = false;
       skipToNext();
       advanced = true;
     }
@@ -329,6 +347,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
         this.snapshot.upNext.length
       )
     ) {
+      this.playingManualQueue = true;
+      this.contextUpNext = [];
+      this.unshuffledContextUpNext = [];
+      this.isChunkingContext = false;
       skipToNext();
       play();
       this.syncFromNative(true, { syncQueue: true, persistQueue: true });
@@ -360,19 +382,66 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
 
   async skipToNext(): Promise<void> {
     await this.setup();
+
+    // 1. Manual queue has songs -> jump straight into the manual queue
+    if (this.snapshot.upNext.length > 0) {
+      const shouldResumeAfterEnded = shouldAdvanceToUpNextFromEnded(
+        getPlayback().state,
+        this.snapshot.upNext.length
+      );
+      this.playingManualQueue = true;
+      this.contextUpNext = [];
+      this.unshuffledContextUpNext = [];
+      this.isChunkingContext = false;
+      skipToNext();
+      if (shouldResumeAfterEnded) {
+        play();
+      }
+      const nextItem = this.snapshot.upNext[0];
+      if (nextItem) {
+        const nextSong = this.resolveSong(nextItem.songId);
+        if (nextSong) {
+          this.snapshot = {
+            ...this.snapshot,
+            currentSong: nextSong,
+            currentIndex:
+              this.snapshot.currentIndex !== null
+                ? this.snapshot.currentIndex + 1
+                : null,
+            upNext: this.snapshot.upNext.slice(1),
+            positionMs: 0,
+            durationMs: nextSong.durationMs,
+            isEnded: false,
+            isPlaying: shouldResumeAfterEnded ? true : this.snapshot.isPlaying,
+          };
+          this.emit();
+          this.schedulePersist(true);
+          return;
+        }
+      }
+      this.syncFromNative(true);
+      return;
+    }
+
+    // 2. Playing the last song in the manual queue -> Next does nothing
+    if (this.playingManualQueue) {
+      return;
+    }
+
+    // 3. Context playback (no manual queue) -> advance to next song in the tab
     const shouldResumeAfterEnded = shouldAdvanceToUpNextFromEnded(
       getPlayback().state,
-      this.snapshot.upNext.length
+      this.contextUpNext.length
     );
     skipToNext();
     if (shouldResumeAfterEnded) {
       play();
     }
-    // Optimistically advance snapshot when we know the next track; native listener confirms
-    const nextItem = this.snapshot.upNext[0];
-    if (nextItem) {
-      const nextSong = this.resolveSong(nextItem.songId);
+    const nextContextItem = this.contextUpNext[0];
+    if (nextContextItem) {
+      const nextSong = this.resolveSong(nextContextItem.songId);
       if (nextSong) {
+        this.contextUpNext = this.contextUpNext.slice(1);
         this.snapshot = {
           ...this.snapshot,
           currentSong: nextSong,
@@ -380,14 +449,13 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
             this.snapshot.currentIndex !== null
               ? this.snapshot.currentIndex + 1
               : null,
-          upNext: this.snapshot.upNext.slice(1),
           positionMs: 0,
           durationMs: nextSong.durationMs,
           isEnded: false,
           isPlaying: shouldResumeAfterEnded ? true : this.snapshot.isPlaying,
         };
         this.emit();
-        this.schedulePersist(true);
+        this.schedulePersist(false);
         return;
       }
     }
@@ -415,6 +483,11 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     if (prevSongId) {
       this.historySongIds = [...this.historySongIds.slice(-49), prevSongId];
     }
+
+    this.playingManualQueue = true;
+    this.contextUpNext = [];
+    this.unshuffledContextUpNext = [];
+    this.isChunkingContext = false;
 
     this.withQueueMutation(() => {
       skip(absIndex, 0);
@@ -445,32 +518,34 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     }
 
     this.shuffleEnabled = enabled;
-    const currentUpNext = this.snapshot.upNext;
-    let nextUpNext = currentUpNext;
 
-    if (currentUpNext.length > 1) {
-      if (enabled) {
-        this.unshuffledUpNextOrder = [...currentUpNext];
-        nextUpNext = shuffleArray(currentUpNext);
-      } else {
-        nextUpNext = restoreUnshuffledUpNext(
-          currentUpNext,
-          this.unshuffledUpNextOrder
-        );
-        this.unshuffledUpNextOrder = [];
+    if (!this.playingManualQueue) {
+      if (this.contextUpNext.length > 1) {
+        if (enabled) {
+          this.unshuffledContextUpNext = [...this.contextUpNext];
+          this.contextUpNext = shuffleArray(this.contextUpNext);
+        } else {
+          this.contextUpNext = restoreUnshuffledUpNext(
+            this.contextUpNext,
+            this.unshuffledContextUpNext
+          );
+          this.unshuffledContextUpNext = [];
+        }
+        // Only update native upcoming tracks when no manual queue overrides them
+        if (this.snapshot.upNext.length === 0) {
+          this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+        }
+      } else if (!enabled) {
+        this.unshuffledContextUpNext = [];
       }
-      this.replaceNativeUpcomingTracks(nextUpNext);
-    } else if (!enabled) {
-      this.unshuffledUpNextOrder = [];
     }
 
     this.snapshot = {
       ...this.snapshot,
       shuffleEnabled: this.shuffleEnabled,
-      upNext: nextUpNext,
     };
     this.emit();
-    this.schedulePersist(true);
+    this.schedulePersist(false);
   }
 
   async setRepeatMode(mode: RepeatMode): Promise<void> {
@@ -487,14 +562,27 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
   async appendToQueue(song: Song): Promise<QueueItem> {
     await this.setup();
     this.songCache.set(song.id, song);
-    const queueItemId = createQueueItemId(song.id);
+    const queueItemId = createManualQueueItemId(song.id);
     const track = songToQueueTrack(song, queueItemId);
     const newItem: QueueItem = { queueItemId, songId: song.id };
 
     if (this.snapshot.currentSong !== null) {
-      this.withQueueMutation(() => {
-        add(track);
-      });
+      const wasManualQueueEmpty = this.snapshot.upNext.length === 0;
+      if (wasManualQueueEmpty && !this.playingManualQueue) {
+        // First manual queue addition while in context playback:
+        // replace native upcoming context tracks with the manual song (keeping contextUpNext in memory
+        // in case the user clears or removes it before the current track finishes).
+        this.queueGeneration += 1;
+        this.isChunkingContext = false;
+        this.withQueueMutation(() => {
+          removeUpcomingTracks();
+          add(track);
+        });
+      } else {
+        this.withQueueMutation(() => {
+          add(track);
+        });
+      }
       this.snapshot = {
         ...this.snapshot,
         upNext: [...this.snapshot.upNext, newItem],
@@ -510,7 +598,11 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       return newItem;
     }
 
-    // Queue was empty -> let native load it as active track
+    // Queue was empty -> let native load it as active manual queue track
+    this.playingManualQueue = true;
+    this.contextUpNext = [];
+    this.unshuffledContextUpNext = [];
+    this.isChunkingContext = false;
     add(track);
     this.syncFromNative(true);
     return newItem;
@@ -526,17 +618,23 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
         queueItemId
       );
       if (absUpNext !== -1) {
-        this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+        const nextUpNext = this.snapshot.upNext.filter(
           (item) => item.queueItemId !== queueItemId
         );
-        this.withQueueMutation(() => {
-          remove(absUpNext);
-        });
+        if (
+          nextUpNext.length === 0 &&
+          !this.playingManualQueue &&
+          this.contextUpNext.length > 0
+        ) {
+          this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+        } else {
+          this.withQueueMutation(() => {
+            remove(absUpNext);
+          });
+        }
         this.snapshot = {
           ...this.snapshot,
-          upNext: this.snapshot.upNext.filter(
-            (item) => item.queueItemId !== queueItemId
-          ),
+          upNext: nextUpNext,
         };
         this.emit();
         if (!this.pendingPersistQueue) {
@@ -556,7 +654,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
         this.withQueueMutation(() => {
           reset();
         });
-        this.unshuffledUpNextOrder = [];
+        this.playingManualQueue = false;
+        this.contextUpNext = [];
+        this.unshuffledContextUpNext = [];
+        this.isChunkingContext = false;
         this.syncFromNative(true);
       }
     }
@@ -610,17 +711,23 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     if (absIndex === -1) {
       return;
     }
-    this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+    const nextUpNext = this.snapshot.upNext.filter(
       (item) => item.queueItemId !== queueItemId
     );
-    this.withQueueMutation(() => {
-      remove(absIndex);
-    });
+    if (
+      nextUpNext.length === 0 &&
+      !this.playingManualQueue &&
+      this.contextUpNext.length > 0
+    ) {
+      this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+    } else {
+      this.withQueueMutation(() => {
+        remove(absIndex);
+      });
+    }
     this.snapshot = {
       ...this.snapshot,
-      upNext: this.snapshot.upNext.filter(
-        (item) => item.queueItemId !== queueItemId
-      ),
+      upNext: nextUpNext,
     };
     this.emit();
     if (!this.pendingPersistQueue) {
@@ -633,10 +740,15 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
   async clearUpNext(): Promise<void> {
     await this.setup();
     this.queueGeneration += 1;
-    this.unshuffledUpNextOrder = [];
-    this.withQueueMutation(() => {
-      removeUpcomingTracks();
-    });
+    this.isChunkingContext = false;
+    if (!this.playingManualQueue && this.contextUpNext.length > 0) {
+      // Restoring tab/context playback because manual queue was cleared before entering it
+      this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+    } else {
+      this.withQueueMutation(() => {
+        removeUpcomingTracks();
+      });
+    }
     this.snapshot = {
       ...this.snapshot,
       upNext: [],
@@ -652,9 +764,13 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
   async handleSongDeleted(songId: string): Promise<void> {
     await this.setup();
     this.queueGeneration += 1;
+    this.isChunkingContext = false;
     this.songCache.delete(songId);
     this.historySongIds = this.historySongIds.filter((id) => id !== songId);
-    this.unshuffledUpNextOrder = this.unshuffledUpNextOrder.filter(
+    this.contextUpNext = this.contextUpNext.filter(
+      (item) => item.songId !== songId
+    );
+    this.unshuffledContextUpNext = this.unshuffledContextUpNext.filter(
       (item) => item.songId !== songId
     );
 
@@ -694,6 +810,9 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
           pause();
         }
       } else if (plan.action === "stopAndClear") {
+        this.playingManualQueue = false;
+        this.contextUpNext = [];
+        this.unshuffledContextUpNext = [];
         reset();
       }
     });
@@ -730,15 +849,37 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       return false;
     }
 
+    // Ensure restored manual queue items carry the manual prefix so native sync recognizes them
+    const normalizedUpNext: QueueItem[] = plan.upNext.map((item) =>
+      isManualQueueItemId(item.queueItemId)
+        ? item
+        : {
+            ...item,
+            queueItemId: `${MANUAL_QUEUE_ITEM_PREFIX}${item.queueItemId}`,
+          }
+    );
+    const restoredTracks: Track[] = [
+      plan.tracks[0]!,
+      ...normalizedUpNext.map((item, idx) => {
+        const song = songsById.get(item.songId);
+        return song
+          ? songToQueueTrack(song, item.queueItemId)
+          : plan.tracks[idx + 1]!;
+      }),
+    ];
+
     this.isRestoring = true;
     try {
       this.sourceContext = saved.sourceContext;
       this.historySongIds = saved.historySongIds;
       this.shuffleEnabled = saved.shuffleEnabled;
-      this.unshuffledUpNextOrder = [];
+      this.playingManualQueue = false;
+      this.contextUpNext = [];
+      this.unshuffledContextUpNext = [];
+      this.isChunkingContext = false;
       setShuffle(false);
       setRepeatMode(toAudioBrowserRepeatMode(saved.repeatMode));
-      setQueue(plan.tracks, plan.startIndex, plan.startPositionSec);
+      setQueue(restoredTracks, plan.startIndex, plan.startPositionSec);
       // Always restore paused so reopening the app never blasts audio unexpectedly.
       pause();
     } finally {
@@ -748,7 +889,7 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     this.snapshot = {
       currentSong: plan.currentSong,
       currentIndex: plan.startIndex,
-      upNext: plan.upNext,
+      upNext: normalizedUpNext,
       isPlaying: false,
       isBuffering: false,
       isEnded: false,
@@ -883,7 +1024,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
    * Atomically replaces upcoming native tracks after the active track without
    * disturbing or glitching the currently playing item.
    */
-  private replaceNativeUpcomingTracks(nextUpNext: QueueItem[]): void {
+  private replaceNativeUpcomingTracks(
+    nextUpNext: QueueItem[],
+    isContextTracks = false
+  ): void {
     const missingIds: string[] = [];
     for (const item of nextUpNext) {
       if (!this.songCache.has(item.songId)) {
@@ -905,6 +1049,7 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
       .filter((t): t is NonNullable<typeof t> => t !== null);
 
     const generation = ++this.queueGeneration;
+    this.isChunkingContext = false;
     this.withQueueMutation(() => {
       removeUpcomingTracks();
       if (tracks.length <= INITIAL_NATIVE_UPCOMING_WINDOW) {
@@ -913,6 +1058,9 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
         }
       } else {
         add(tracks.slice(0, INITIAL_NATIVE_UPCOMING_WINDOW));
+        if (isContextTracks) {
+          this.isChunkingContext = true;
+        }
         this.appendRemainingChunks(
           tracks.slice(INITIAL_NATIVE_UPCOMING_WINDOW),
           generation
@@ -1016,7 +1164,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     let queueChanged = false;
     if (syncQueue) {
       const queue = getQueue();
-      const nextUpNext: QueueItem[] = [];
+      const activeItem = activeTrack
+        ? extractQueueItemFromTrack(activeTrack, activeIndex ?? 0)
+        : null;
+      const nativeUpcoming: QueueItem[] = [];
       if (activeIndex !== undefined && activeIndex >= 0) {
         for (let i = activeIndex + 1; i < queue.length; i += 1) {
           const track = queue[i];
@@ -1025,12 +1176,37 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
           }
           const item = extractQueueItemFromTrack(track, i);
           if (item) {
-            nextUpNext.push(item);
+            nativeUpcoming.push(item);
           }
         }
       }
-      if (!this.isSameQueue(this.snapshot.upNext, nextUpNext)) {
-        upNext = nextUpNext;
+
+      const classification = classifyNativeQueue({
+        activeItem,
+        nativeUpcoming,
+        wasPlayingManualQueue: this.playingManualQueue,
+      });
+
+      this.playingManualQueue = classification.playingManualQueue;
+      if (classification.playingManualQueue) {
+        this.contextUpNext = [];
+        this.unshuffledContextUpNext = [];
+        this.isChunkingContext = false;
+      } else if (classification.isContextPlayback) {
+        if (!this.isChunkingContext) {
+          this.contextUpNext = nativeUpcoming;
+        } else if (activeItem) {
+          const matchIdx = this.contextUpNext.findIndex(
+            (item) => item.queueItemId === activeItem.queueItemId
+          );
+          if (matchIdx >= 0) {
+            this.contextUpNext = this.contextUpNext.slice(matchIdx + 1);
+          }
+        }
+      }
+
+      if (!this.isSameQueue(this.snapshot.upNext, classification.manualUpNext)) {
+        upNext = classification.manualUpNext;
         queueChanged = true;
       }
     }

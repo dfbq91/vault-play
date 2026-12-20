@@ -1,5 +1,6 @@
 node_modules/
 .expo/
+.idea
 android/
 modules/*/android/build/
 modules/*/android/.gradle/

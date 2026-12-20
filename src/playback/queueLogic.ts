@@ -11,6 +11,8 @@ import type {
 
 let queueItemCounter = 0;
 
+export const MANUAL_QUEUE_ITEM_PREFIX = "mq::";
+
 /**
  * Creates a collision-free queue item ID so duplicate songs in Up next
  * can be reordered or removed individually.
@@ -18,6 +20,81 @@ let queueItemCounter = 0;
 export function createQueueItemId(songId: string): string {
   queueItemCounter += 1;
   return `${songId}::${Date.now()}::${queueItemCounter}`;
+}
+
+/**
+ * Creates a queue item ID tagged as a user-added manual queue entry so native
+ * queue sync can unambiguously distinguish manual queue tracks from tab/context tracks.
+ */
+export function createManualQueueItemId(songId: string): string {
+  return `${MANUAL_QUEUE_ITEM_PREFIX}${createQueueItemId(songId)}`;
+}
+
+export function isManualQueueItemId(
+  queueItemId: string | undefined
+): boolean {
+  return (
+    typeof queueItemId === "string" &&
+    queueItemId.startsWith(MANUAL_QUEUE_ITEM_PREFIX)
+  );
+}
+
+export interface NativeQueueClassification {
+  playingManualQueue: boolean;
+  manualUpNext: QueueItem[];
+  isContextPlayback: boolean;
+}
+
+/**
+ * Classifies the native AudioBrowser queue into manual queue vs. context playback:
+ * - If the active track is a manual queue item -> we are in manual queue mode;
+ *   all upcoming native tracks belong to the manual queue (and playback stops after them).
+ * - If the active track is a context track but upcoming native tracks include manual items ->
+ *   the user queued manual items on top of context playback; expose only the manual items
+ *   in Up next while preserving the underlying context in memory in case the user clears them.
+ * - Otherwise (no manual items active or upcoming) -> pure context playback; Up next (manual
+ *   queue) is empty.
+ */
+export function classifyNativeQueue(params: {
+  activeItem: QueueItem | null;
+  nativeUpcoming: readonly QueueItem[];
+  wasPlayingManualQueue: boolean;
+}): NativeQueueClassification {
+  const { activeItem, nativeUpcoming, wasPlayingManualQueue } = params;
+  const activeIsManual = isManualQueueItemId(activeItem?.queueItemId);
+  const manualUpcoming = nativeUpcoming.filter((item) =>
+    isManualQueueItemId(item.queueItemId)
+  );
+
+  if (activeIsManual) {
+    return {
+      playingManualQueue: true,
+      manualUpNext: [...nativeUpcoming],
+      isContextPlayback: false,
+    };
+  }
+
+  if (manualUpcoming.length > 0) {
+    return {
+      playingManualQueue: false,
+      manualUpNext: manualUpcoming,
+      isContextPlayback: false,
+    };
+  }
+
+  if (wasPlayingManualQueue && nativeUpcoming.length === 0) {
+    return {
+      playingManualQueue: true,
+      manualUpNext: [],
+      isContextPlayback: false,
+    };
+  }
+
+  return {
+    playingManualQueue: false,
+    manualUpNext: [],
+    isContextPlayback: true,
+  };
 }
 
 export function msToSeconds(ms: number): number {

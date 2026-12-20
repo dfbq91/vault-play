@@ -1,7 +1,9 @@
 import {
   buildContextQueuePlan,
   buildShuffledContextPlan,
+  classifyNativeQueue,
   computeAbsoluteMoveIndices,
+  createManualQueueItemId,
   createQueueItemId,
   decodeQueueTrackId,
   encodeQueueTrackId,
@@ -9,6 +11,7 @@ import {
   extractSongIdFromTrack,
   findAbsoluteUpNextIndex,
   fromAudioBrowserRepeatMode,
+  isManualQueueItemId,
   msToSeconds,
   planQueueAfterSongDeleted,
   reconcileRestoredState,
@@ -313,5 +316,73 @@ describe("queueLogic", () => {
     expect(plan?.startPositionSec).toBe(0);
     expect(plan?.upNext).toEqual([]);
     expect(plan?.tracks).toHaveLength(1);
+  });
+
+  it("classifies native queue tracks cleanly between context playback and manual queue", () => {
+    const ctx1: QueueItem = { queueItemId: createQueueItemId("s1"), songId: "s1" };
+    const ctx2: QueueItem = { queueItemId: createQueueItemId("s2"), songId: "s2" };
+    const man1: QueueItem = {
+      queueItemId: createManualQueueItemId("s9"),
+      songId: "s9",
+    };
+    const man2: QueueItem = {
+      queueItemId: createManualQueueItemId("s10"),
+      songId: "s10",
+    };
+
+    expect(isManualQueueItemId(ctx1.queueItemId)).toBe(false);
+    expect(isManualQueueItemId(man1.queueItemId)).toBe(true);
+
+    // Pure context playback -> Up next (manual queue) is empty
+    expect(
+      classifyNativeQueue({
+        activeItem: ctx1,
+        nativeUpcoming: [ctx2],
+        wasPlayingManualQueue: false,
+      })
+    ).toEqual({
+      playingManualQueue: false,
+      manualUpNext: [],
+      isContextPlayback: true,
+    });
+
+    // Context track active with manually queued tracks next -> expose manual items, keep playingManualQueue false
+    expect(
+      classifyNativeQueue({
+        activeItem: ctx1,
+        nativeUpcoming: [man1, man2],
+        wasPlayingManualQueue: false,
+      })
+    ).toEqual({
+      playingManualQueue: false,
+      manualUpNext: [man1, man2],
+      isContextPlayback: false,
+    });
+
+    // Transitioned onto a manual queue track -> playingManualQueue true, remaining manual items in Up next
+    expect(
+      classifyNativeQueue({
+        activeItem: man1,
+        nativeUpcoming: [man2],
+        wasPlayingManualQueue: false,
+      })
+    ).toEqual({
+      playingManualQueue: true,
+      manualUpNext: [man2],
+      isContextPlayback: false,
+    });
+
+    // Last manual queue track active -> playingManualQueue true, manualUpNext empty
+    expect(
+      classifyNativeQueue({
+        activeItem: man2,
+        nativeUpcoming: [],
+        wasPlayingManualQueue: true,
+      })
+    ).toEqual({
+      playingManualQueue: true,
+      manualUpNext: [],
+      isContextPlayback: false,
+    });
   });
 });
