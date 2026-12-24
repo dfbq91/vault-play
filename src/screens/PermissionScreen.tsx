@@ -53,19 +53,11 @@ export function PermissionScreen(): React.JSX.Element {
         showsVerticalScrollIndicator={false}
       >
         {/* Top bar */}
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-gutter-sm">
-            <VaultPlayLogo size={40} />
-            <Text className="font-title text-title-lg text-on-surface">
-              VaultPlay
-            </Text>
-          </View>
-
-          <View className="px-gutter-md py-gutter-xs rounded-full bg-surface-container">
-            <Text className="font-label text-label-md text-tertiary">
-              Offline only
-            </Text>
-          </View>
+        <View className="flex-row items-center gap-gutter-sm">
+          <VaultPlayLogo size={40} />
+          <Text className="font-title text-title-lg text-on-surface">
+            VaultPlay
+          </Text>
         </View>
 
         {/* Main value proposition */}
