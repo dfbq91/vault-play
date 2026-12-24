@@ -31,9 +31,9 @@ import { getVaultPlayMediaBridge } from "../native/vaultPlayMedia";
 import type { RootStackParamList } from "../navigation/types";
 import { useLibraryActions, useLibraryCatalog } from "../state/LibraryContext";
 import { usePlaybackActions } from "../state/PlaybackContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
-import { THEME_COLORS } from "../theme/tokens";
 import type {
   BatchMetadataProgress,
   ManualMetadataOverride,
@@ -50,31 +50,15 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     gap: 16,
   },
-  input: {
+  inputBase: {
     minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: THEME_COLORS.outlineVariant,
-    backgroundColor: THEME_COLORS.surfaceContainerLow,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: "Commissioner_400Regular",
     fontSize: 14,
     lineHeight: 20,
-    color: THEME_COLORS.onSurface,
-  },
-  inputDisabled: {
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: THEME_COLORS.outlineVariant,
-    backgroundColor: THEME_COLORS.surfaceContainer,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: "Commissioner_400Regular",
-    fontSize: 14,
-    lineHeight: 20,
-    color: THEME_COLORS.outline,
   },
 });
 
@@ -91,10 +75,35 @@ export function EditMetadataManuallyScreen({
   navigation,
 }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { songsById } = useLibraryCatalog();
   const { refreshFromDb } = useLibraryActions();
   const { service: playbackService } = usePlaybackActions();
   const { showToast } = useToastActions();
+
+  const inputStyle = useMemo(
+    () => [
+      styles.inputBase,
+      {
+        borderColor: colors.outlineVariant,
+        backgroundColor: colors.surfaceContainerLow,
+        color: colors.onSurface,
+      },
+    ],
+    [colors.outlineVariant, colors.surfaceContainerLow, colors.onSurface]
+  );
+
+  const inputDisabledStyle = useMemo(
+    () => [
+      styles.inputBase,
+      {
+        borderColor: colors.outlineVariant,
+        backgroundColor: colors.surfaceContainer,
+        color: colors.outline,
+      },
+    ],
+    [colors.outlineVariant, colors.surfaceContainer, colors.outline]
+  );
 
   const selectedSongs = useMemo<Song[]>(() => {
     const resolved: Song[] = [];
@@ -275,14 +284,14 @@ export function EditMetadataManuallyScreen({
               className="w-12 h-12 rounded-full items-center justify-center shrink-0"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainer }
+                  ? { backgroundColor: colors.surfaceContainer }
                   : undefined
               }
             >
               <MaterialSymbol
                 name="arrow_back"
                 size={24}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
               />
             </Pressable>
 
@@ -327,10 +336,10 @@ export function EditMetadataManuallyScreen({
                 onChangeText={setSongNameInput}
                 editable={!isRunning}
                 placeholder={firstSong?.title ?? "Song name"}
-                placeholderTextColor={THEME_COLORS.outline}
+                placeholderTextColor={colors.outline}
                 returnKeyType="next"
                 onSubmitEditing={() => artistInputRef.current?.focus()}
-                style={styles.input}
+                style={inputStyle}
                 accessibilityLabel="Song name override"
               />
             ) : (
@@ -339,8 +348,8 @@ export function EditMetadataManuallyScreen({
                   value=""
                   editable={false}
                   placeholder="Disabled for multiple songs"
-                  placeholderTextColor={THEME_COLORS.outline}
-                  style={styles.inputDisabled}
+                  placeholderTextColor={colors.outline}
+                  style={inputDisabledStyle}
                   accessibilityLabel="Song name disabled for multiple songs"
                 />
                 <Text className="font-body text-label-md text-on-surface-variant">
@@ -365,9 +374,9 @@ export function EditMetadataManuallyScreen({
                   ? firstSong.artist
                   : "Leave blank to keep existing"
               }
-              placeholderTextColor={THEME_COLORS.outline}
+              placeholderTextColor={colors.outline}
               returnKeyType="next"
-              style={styles.input}
+              style={inputStyle}
               accessibilityLabel="Artist override"
             />
           </View>
@@ -385,9 +394,9 @@ export function EditMetadataManuallyScreen({
                 placeholder={
                   isSingleSelection && firstSong ? firstSong.album : "Album"
                 }
-                placeholderTextColor={THEME_COLORS.outline}
+                placeholderTextColor={colors.outline}
                 returnKeyType="next"
-                style={styles.input}
+                style={inputStyle}
                 accessibilityLabel="Album override"
               />
             </View>
@@ -403,9 +412,9 @@ export function EditMetadataManuallyScreen({
                 placeholder={
                   isSingleSelection && firstSong ? firstSong.genre : "Genre"
                 }
-                placeholderTextColor={THEME_COLORS.outline}
+                placeholderTextColor={colors.outline}
                 returnKeyType="done"
-                style={styles.input}
+                style={inputStyle}
                 accessibilityLabel="Genre override"
               />
             </View>
@@ -440,7 +449,7 @@ export function EditMetadataManuallyScreen({
               className="items-center justify-center min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high shrink-0"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                  ? { backgroundColor: colors.surfaceContainerHighest }
                   : undefined
               }
             >
@@ -465,18 +474,18 @@ export function EditMetadataManuallyScreen({
           className="w-full flex-row items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-xl rounded-full bg-primary"
           style={({ pressed }) => [
             pressed && !isRunning
-              ? { backgroundColor: THEME_COLORS.primaryContainer }
+              ? { backgroundColor: colors.primaryContainer }
               : undefined,
             isRunning || !hasOverrides ? { opacity: 0.7 } : undefined,
           ]}
         >
           {isRunning ? (
-            <ActivityIndicator size="small" color={THEME_COLORS.onPrimary} />
+            <ActivityIndicator size="small" color={colors.onPrimary} />
           ) : (
             <MaterialSymbol
               name="check_circle"
               size={20}
-              color={THEME_COLORS.onPrimary}
+              color={colors.onPrimary}
             />
           )}
           <Text
@@ -495,7 +504,7 @@ export function EditMetadataManuallyScreen({
           className="w-full flex-row items-center justify-center min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+              ? { backgroundColor: colors.surfaceContainerHighest }
               : undefined
           }
         >

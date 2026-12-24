@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { MaterialSymbol } from "./MaterialSymbol";
 
 export interface DetailHeaderProps {
@@ -20,6 +20,7 @@ export function DetailHeader({
   onBack,
 }: DetailHeaderProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
 
   return (
     <View
@@ -33,14 +34,14 @@ export function DetailHeader({
         className="w-12 h-12 rounded-full items-center justify-center shrink-0"
         style={({ pressed }) =>
           pressed
-            ? { backgroundColor: THEME_COLORS.surfaceContainer }
+            ? { backgroundColor: colors.surfaceContainer }
             : undefined
         }
       >
         <MaterialSymbol
           name="arrow_back"
           size={24}
-          color={THEME_COLORS.onSurface}
+          color={colors.onSurface}
         />
       </Pressable>
 

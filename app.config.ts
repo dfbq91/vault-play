@@ -6,7 +6,7 @@ const config: ExpoConfig = {
   version: "0.1.0",
   icon: "./assets/icon.png",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  userInterfaceStyle: "automatic",
   backgroundColor: "#F8F9FF",
   android: {
     package: "com.vaultplay.app",

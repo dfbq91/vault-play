@@ -14,10 +14,10 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
 import { getFolderById, getSongsByFolder } from "../storage/libraryRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { pluralize } from "../utils/format";
 
@@ -50,6 +50,7 @@ export function FolderDetailScreen({
     usePlaybackActions();
   const { openSongMenu } = useSongOverlayActions();
   const { showToast } = useToastActions();
+  const colors = useThemeColors();
 
   const { folder, folderSongs } = useMemo(() => {
     const cachedFolder = foldersById.get(route.params.folderId);
@@ -151,7 +152,7 @@ export function FolderDetailScreen({
               <MaterialSymbol
                 name="folder"
                 size={28}
-                color={THEME_COLORS.primary}
+                color={colors.primary}
                 filled
               />
             </View>
@@ -189,7 +190,7 @@ export function FolderDetailScreen({
           <MaterialSymbol
             name="swipe_right"
             size={18}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
           <Text className="font-label text-label-md text-on-surface-variant">
             Swipe a song right to add to queue
@@ -197,7 +198,14 @@ export function FolderDetailScreen({
         </View>
       </View>
     ),
-    [folderName, displayPath, folderSongs.length, handlePlayAll, handleShuffle]
+    [
+      folderName,
+      displayPath,
+      folderSongs.length,
+      handlePlayAll,
+      handleShuffle,
+      colors.primary,
+    ]
   );
 
   return (

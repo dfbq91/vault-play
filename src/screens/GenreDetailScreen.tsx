@@ -14,10 +14,10 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
 import { getGenreById, getSongsByGenre } from "../storage/libraryRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { pluralize } from "../utils/format";
 
@@ -49,6 +49,7 @@ export function GenreDetailScreen({
     usePlaybackActions();
   const { openSongMenu } = useSongOverlayActions();
   const { showToast } = useToastActions();
+  const colors = useThemeColors();
 
   const { genre, genreSongs } = useMemo(() => {
     const cachedGenre = genresById.get(route.params.genreId);
@@ -140,7 +141,7 @@ export function GenreDetailScreen({
           <MaterialSymbol
             name="music_note"
             size={38}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
         </View>
 
@@ -163,7 +164,7 @@ export function GenreDetailScreen({
         />
       </View>
     ),
-    [genreName, genreSongs.length, handlePlayAll, handleShuffle]
+    [genreName, genreSongs.length, handlePlayAll, handleShuffle, colors.primary]
   );
 
   return (

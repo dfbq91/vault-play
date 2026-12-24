@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { MaterialSymbol } from "./MaterialSymbol";
 
 export interface MetadataWarningCardProps {
@@ -8,11 +8,8 @@ export interface MetadataWarningCardProps {
   variant?: "auto" | "manual";
 }
 
-// Stitch Design System: bg-tertiary/10 (#924628 at 10%) + border-tertiary/30 (#924628 at 30%)
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "rgba(146, 70, 40, 0.10)",
-    borderColor: "rgba(146, 70, 40, 0.30)",
     borderWidth: 1,
     borderRadius: 16,
     padding: 16,
@@ -24,7 +21,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 9999,
-    backgroundColor: THEME_COLORS.tertiary,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
@@ -39,6 +35,7 @@ export function MetadataWarningCard({
   songCount,
   variant = "auto",
 }: MetadataWarningCardProps): React.JSX.Element {
+  const colors = useThemeColors();
   const body =
     variant === "manual"
       ? "Saving these changes updates the selected songs with your new metadata, song name, and cover art, removing their previous names and tags."
@@ -49,12 +46,22 @@ export function MetadataWarningCard({
         } previous file names, tags, and embedded covers.`;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.iconBadge}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.warningCardBg,
+          borderColor: colors.warningCardBorder,
+        },
+      ]}
+    >
+      <View
+        style={[styles.iconBadge, { backgroundColor: colors.tertiary }]}
+      >
         <MaterialSymbol
           name="warning"
           size={22}
-          color={THEME_COLORS.onTertiary}
+          color={colors.onTertiary}
         />
       </View>
       <View className="flex-1 min-w-0 gap-gutter-xs">

@@ -28,9 +28,9 @@ import { getVaultPlayMediaBridge } from "../native/vaultPlayMedia";
 import type { RootStackParamList } from "../navigation/types";
 import { useLibraryActions, useLibraryCatalog } from "../state/LibraryContext";
 import { usePlaybackActions } from "../state/PlaybackContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
-import { THEME_COLORS } from "../theme/tokens";
 import type { BatchMetadataProgress, Song } from "../types/domain";
 import { pluralize } from "../utils/format";
 
@@ -59,6 +59,7 @@ export function AutoUpdateMetadataScreen({
   navigation,
 }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { songsById } = useLibraryCatalog();
   const { refreshFromDb } = useLibraryActions();
   const { service: playbackService } = usePlaybackActions();
@@ -204,14 +205,14 @@ export function AutoUpdateMetadataScreen({
               className="w-12 h-12 rounded-full items-center justify-center shrink-0"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainer }
+                  ? { backgroundColor: colors.surfaceContainer }
                   : undefined
               }
             >
               <MaterialSymbol
                 name="arrow_back"
                 size={24}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
               />
             </Pressable>
 
@@ -253,7 +254,7 @@ export function AutoUpdateMetadataScreen({
                 <MaterialSymbol
                   name="cloud_download"
                   size={18}
-                  color={THEME_COLORS.primary}
+                  color={colors.primary}
                 />
               </View>
               <View className="flex-1 min-w-0 gap-0.5">
@@ -272,7 +273,7 @@ export function AutoUpdateMetadataScreen({
                 <MaterialSymbol
                   name="edit"
                   size={18}
-                  color={THEME_COLORS.primary}
+                  color={colors.primary}
                 />
               </View>
               <View className="flex-1 min-w-0 gap-0.5">
@@ -294,7 +295,7 @@ export function AutoUpdateMetadataScreen({
                 <MaterialSymbol
                   name="check_circle"
                   size={18}
-                  color={THEME_COLORS.primary}
+                  color={colors.primary}
                 />
               </View>
               <View className="flex-1 min-w-0 gap-0.5">
@@ -365,7 +366,7 @@ export function AutoUpdateMetadataScreen({
                 className="w-full items-center justify-center min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                    ? { backgroundColor: colors.surfaceContainerHighest }
                     : undefined
                 }
               >
@@ -391,18 +392,18 @@ export function AutoUpdateMetadataScreen({
           className="w-full flex-row items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-xl rounded-full bg-primary"
           style={({ pressed }) => [
             pressed && !isRunning
-              ? { backgroundColor: THEME_COLORS.primaryContainer }
+              ? { backgroundColor: colors.primaryContainer }
               : undefined,
             isRunning ? { opacity: 0.9 } : undefined,
           ]}
         >
           {isRunning ? (
-            <ActivityIndicator size="small" color={THEME_COLORS.onPrimary} />
+            <ActivityIndicator size="small" color={colors.onPrimary} />
           ) : (
             <MaterialSymbol
               name="check_circle"
               size={20}
-              color={THEME_COLORS.onPrimary}
+              color={colors.onPrimary}
             />
           )}
           <Text
@@ -421,7 +422,7 @@ export function AutoUpdateMetadataScreen({
           className="w-full flex-row items-center justify-center min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+              ? { backgroundColor: colors.surfaceContainerHighest }
               : undefined
           }
         >

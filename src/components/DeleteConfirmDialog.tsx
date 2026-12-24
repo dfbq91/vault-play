@@ -4,7 +4,7 @@ import {
   useSongOverlayActions,
   useSongOverlayState,
 } from "../state/SongOverlayContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { formatDuration, formatFileSize } from "../utils/format";
 import { ArtworkThumb } from "./ArtworkThumb";
 import { MaterialSymbol } from "./MaterialSymbol";
@@ -17,6 +17,7 @@ import { MaterialSymbol } from "./MaterialSymbol";
 export function DeleteConfirmDialog(): React.JSX.Element {
   const { deleteSong, isDeleting } = useSongOverlayState();
   const { closeDeleteConfirm, handleConfirmDelete } = useSongOverlayActions();
+  const colors = useThemeColors();
 
   return (
     <Modal
@@ -28,7 +29,7 @@ export function DeleteConfirmDialog(): React.JSX.Element {
     >
       <View
         className="flex-1 items-center justify-center px-gutter-lg"
-        style={{ backgroundColor: THEME_COLORS.scrim }}
+        style={{ backgroundColor: colors.scrim }}
       >
         {deleteSong ? (
           <View className="w-full max-w-[380px] rounded-xl bg-surface-container-lowest p-gutter-xl gap-gutter-lg border border-outline-variant">
@@ -38,7 +39,7 @@ export function DeleteConfirmDialog(): React.JSX.Element {
                 <MaterialSymbol
                   name="delete_forever"
                   size={24}
-                  color={THEME_COLORS.error}
+                  color={colors.error}
                 />
               </View>
               <View className="flex-1 gap-gutter-xs">
@@ -89,7 +90,7 @@ export function DeleteConfirmDialog(): React.JSX.Element {
                 className="flex-1 min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high items-center justify-center"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                    ? { backgroundColor: colors.surfaceContainerHighest }
                     : undefined
                 }
               >
@@ -105,7 +106,7 @@ export function DeleteConfirmDialog(): React.JSX.Element {
                 className="flex-1 min-h-[48px] px-gutter-lg rounded-full bg-error items-center justify-center"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.onErrorContainer }
+                    ? { backgroundColor: colors.onErrorContainer }
                     : undefined
                 }
               >

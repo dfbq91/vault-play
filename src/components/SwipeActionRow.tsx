@@ -125,9 +125,9 @@ export const SwipeActionRow = React.memo(function SwipeActionRow({
       });
 
     if (isRight) {
-      return pan.activeOffsetX([14, 999]);
+      return pan.activeOffsetX(14).failOffsetX(-10);
     }
-    return pan.activeOffsetX([-999, -14]);
+    return pan.activeOffsetX(-14).failOffsetX(10);
   }, [enabled, isRight, maxDrag, threshold, onCommit, translateX, crossedThreshold]);
 
   const foregroundStyle = useAnimatedStyle(() => ({

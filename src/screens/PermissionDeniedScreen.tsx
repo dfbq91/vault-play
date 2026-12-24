@@ -5,14 +5,15 @@ import { openAppPermissionSettings } from "../actions";
 import { MaterialSymbol } from "../components/MaterialSymbol";
 import { VaultPlayLogo } from "../components/VaultPlayLogo";
 import { useLibraryActions } from "../state/LibraryContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
-import { THEME_COLORS } from "../theme/tokens";
 
 /**
  * Permission denied recovery screen (SPEC.md lines 165-170 & Stitch Permission Denied Light).
  */
 export function PermissionDeniedScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { recheckPermission } = useLibraryActions();
   const { showToast } = useToastActions();
 
@@ -61,7 +62,7 @@ export function PermissionDeniedScreen(): React.JSX.Element {
             <MaterialSymbol
               name="folder_off"
               size={36}
-              color={THEME_COLORS.error}
+              color={colors.error}
             />
           </View>
 
@@ -92,14 +93,14 @@ export function PermissionDeniedScreen(): React.JSX.Element {
             className="flex-row items-center justify-center gap-gutter-sm min-h-[52px] px-gutter-xl rounded-full bg-primary"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.primaryContainer }
+                ? { backgroundColor: colors.primaryContainer }
                 : undefined
             }
           >
             <MaterialSymbol
               name="settings"
               size={20}
-              color={THEME_COLORS.onPrimary}
+              color={colors.onPrimary}
             />
             <Text className="font-label text-label-lg text-on-primary">
               Open Settings
@@ -112,7 +113,7 @@ export function PermissionDeniedScreen(): React.JSX.Element {
             className="min-h-[52px] px-gutter-xl rounded-full bg-surface-container-high items-center justify-center"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                ? { backgroundColor: colors.surfaceContainerHighest }
                 : undefined
             }
           >

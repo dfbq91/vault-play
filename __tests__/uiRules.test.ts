@@ -280,7 +280,7 @@ describe("Milestone 3A + 3B UI guardrails, formatters, icons, and interaction he
 
     // FR-8 strict rules: terracotta warning notice (tertiary tint, not red error),
     // zero MusicBrainz UI text, Song name N=1 guard, and Genre instead of Year
-    expect(warningCardSource).toContain("THEME_COLORS.tertiary");
+    expect(warningCardSource).toContain("colors.tertiary");
     expect(warningCardSource).not.toContain("bg-error-container");
     expect(warningCardSource).toContain(
       "Existing names, tags, and covers will be replaced"

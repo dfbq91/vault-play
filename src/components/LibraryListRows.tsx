@@ -1,6 +1,12 @@
 import React, { useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { THEME_COLORS } from "../theme/tokens";
+import { useTheme } from "../state/ThemeContext";
+import {
+  DARK_COLORS,
+  LIGHT_COLORS,
+  type ThemeMode,
+  type VaultPlayColorTokens,
+} from "../theme/tokens";
 import type { Album, Artist, Folder, Genre } from "../types/domain";
 import {
   formatArtistSummary,
@@ -13,77 +19,85 @@ import { MaterialSymbol } from "./MaterialSymbol";
 export const ENTITY_ROW_HEIGHT = 68;
 export const ENTITY_ROW_GAP = 8;
 
-const ROW_RIPPLE = { color: THEME_COLORS.surfaceContainerLow };
+function buildListRowAssets(c: VaultPlayColorTokens) {
+  return {
+    rowRipple: { color: c.surfaceContainerLow },
+    styles: StyleSheet.create({
+      rowOuter: {
+        marginBottom: ENTITY_ROW_GAP,
+      },
+      rowPressable: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        height: ENTITY_ROW_HEIGHT,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 12,
+        backgroundColor: c.surfaceContainerLowest,
+      },
+      iconBadge: {
+        width: 48,
+        height: 48,
+        borderRadius: 8,
+        backgroundColor: c.surfaceContainer,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      },
+      textCol: {
+        flex: 1,
+        minWidth: 0,
+      },
+      titleText: {
+        fontFamily: "Commissioner_600SemiBold",
+        fontSize: 16,
+        lineHeight: 22,
+        color: c.onSurface,
+      },
+      subtitleText: {
+        fontFamily: "Commissioner_400Regular",
+        fontSize: 14,
+        lineHeight: 20,
+        color: c.onSurfaceVariant,
+        fontVariant: ["tabular-nums"],
+      },
+      monoSubtitle: {
+        fontFamily: "RedHatMono_500Medium",
+        fontSize: 12,
+        lineHeight: 16,
+        color: c.onSurfaceVariant,
+        fontVariant: ["tabular-nums"],
+      },
+      albumCellLeft: {
+        flex: 1,
+        paddingRight: 6,
+        marginBottom: 12,
+      },
+      albumCellRight: {
+        flex: 1,
+        paddingLeft: 6,
+        marginBottom: 12,
+      },
+      albumCard: {
+        padding: 8,
+        borderRadius: 12,
+        backgroundColor: c.surfaceContainerLowest,
+        gap: 8,
+      },
+      albumMeta: {
+        paddingHorizontal: 4,
+        paddingBottom: 4,
+        gap: 2,
+      },
+    }),
+  };
+}
 
-const styles = StyleSheet.create({
-  rowOuter: {
-    marginBottom: ENTITY_ROW_GAP,
-  },
-  rowPressable: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    height: ENTITY_ROW_HEIGHT,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: THEME_COLORS.surfaceContainerLowest,
-  },
-  iconBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 8,
-    backgroundColor: THEME_COLORS.surfaceContainer,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  textCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  titleText: {
-    fontFamily: "Commissioner_600SemiBold",
-    fontSize: 16,
-    lineHeight: 22,
-    color: THEME_COLORS.onSurface,
-  },
-  subtitleText: {
-    fontFamily: "Commissioner_400Regular",
-    fontSize: 14,
-    lineHeight: 20,
-    color: THEME_COLORS.onSurfaceVariant,
-    fontVariant: ["tabular-nums"],
-  },
-  monoSubtitle: {
-    fontFamily: "RedHatMono_500Medium",
-    fontSize: 12,
-    lineHeight: 16,
-    color: THEME_COLORS.onSurfaceVariant,
-    fontVariant: ["tabular-nums"],
-  },
-  albumCellLeft: {
-    flex: 1,
-    paddingRight: 6,
-    marginBottom: 12,
-  },
-  albumCellRight: {
-    flex: 1,
-    paddingLeft: 6,
-    marginBottom: 12,
-  },
-  albumCard: {
-    padding: 8,
-    borderRadius: 12,
-    backgroundColor: THEME_COLORS.surfaceContainerLowest,
-    gap: 8,
-  },
-  albumMeta: {
-    paddingHorizontal: 4,
-    paddingBottom: 4,
-    gap: 2,
-  },
-});
+const LIST_ROW_ASSETS: Record<ThemeMode, ReturnType<typeof buildListRowAssets>> = {
+  light: buildListRowAssets(LIGHT_COLORS),
+  dark: buildListRowAssets(DARK_COLORS),
+};
 
 export const AlbumGridCard = React.memo(function AlbumGridCard({
   album,
@@ -96,6 +110,8 @@ export const AlbumGridCard = React.memo(function AlbumGridCard({
   artSize: number;
   onPress: (albumId: string) => void;
 }): React.JSX.Element {
+  const { mode } = useTheme();
+  const { styles, rowRipple } = LIST_ROW_ASSETS[mode];
   const handlePress = useCallback(() => {
     onPress(album.id);
   }, [onPress, album.id]);
@@ -104,7 +120,7 @@ export const AlbumGridCard = React.memo(function AlbumGridCard({
     <View style={index % 2 === 0 ? styles.albumCellLeft : styles.albumCellRight}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="button"
         accessibilityLabel={`Open album ${album.title} by ${album.artist}`}
         style={styles.albumCard}
@@ -137,6 +153,8 @@ export const ArtistRow = React.memo(function ArtistRow({
   artist: Artist;
   onPress: (artistId: string) => void;
 }): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple } = LIST_ROW_ASSETS[mode];
   const handlePress = useCallback(() => {
     onPress(artist.id);
   }, [onPress, artist.id]);
@@ -145,7 +163,7 @@ export const ArtistRow = React.memo(function ArtistRow({
     <View style={styles.rowOuter}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="button"
         accessibilityLabel={`Open artist ${artist.name}`}
         style={styles.rowPressable}
@@ -167,7 +185,7 @@ export const ArtistRow = React.memo(function ArtistRow({
         <MaterialSymbol
           name="chevron_right"
           size={22}
-          color={THEME_COLORS.onSurfaceVariant}
+          color={colors.onSurfaceVariant}
         />
       </Pressable>
     </View>
@@ -181,6 +199,8 @@ export const GenreRow = React.memo(function GenreRow({
   genre: Genre;
   onPress: (genreId: string) => void;
 }): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple } = LIST_ROW_ASSETS[mode];
   const handlePress = useCallback(() => {
     onPress(genre.id);
   }, [onPress, genre.id]);
@@ -189,7 +209,7 @@ export const GenreRow = React.memo(function GenreRow({
     <View style={styles.rowOuter}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="button"
         accessibilityLabel={`Open genre ${genre.name}`}
         style={styles.rowPressable}
@@ -198,7 +218,7 @@ export const GenreRow = React.memo(function GenreRow({
           <MaterialSymbol
             name="music_note"
             size={24}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
         </View>
         <View style={styles.textCol}>
@@ -212,7 +232,7 @@ export const GenreRow = React.memo(function GenreRow({
         <MaterialSymbol
           name="chevron_right"
           size={22}
-          color={THEME_COLORS.onSurfaceVariant}
+          color={colors.onSurfaceVariant}
         />
       </Pressable>
     </View>
@@ -226,6 +246,8 @@ export const FolderRow = React.memo(function FolderRow({
   folder: Folder;
   onPress: (folderId: string) => void;
 }): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple } = LIST_ROW_ASSETS[mode];
   const handlePress = useCallback(() => {
     onPress(folder.id);
   }, [onPress, folder.id]);
@@ -234,7 +256,7 @@ export const FolderRow = React.memo(function FolderRow({
     <View style={styles.rowOuter}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="button"
         accessibilityLabel={`Open folder ${folder.name}`}
         style={styles.rowPressable}
@@ -243,7 +265,7 @@ export const FolderRow = React.memo(function FolderRow({
           <MaterialSymbol
             name="folder"
             size={24}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
             filled
           />
         </View>
@@ -258,7 +280,7 @@ export const FolderRow = React.memo(function FolderRow({
         <MaterialSymbol
           name="chevron_right"
           size={22}
-          color={THEME_COLORS.onSurfaceVariant}
+          color={colors.onSurfaceVariant}
         />
       </Pressable>
     </View>
@@ -272,6 +294,8 @@ export const SearchAlbumRow = React.memo(function SearchAlbumRow({
   album: Album;
   onPress: (albumId: string) => void;
 }): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple } = LIST_ROW_ASSETS[mode];
   const handlePress = useCallback(() => {
     onPress(album.id);
   }, [onPress, album.id]);
@@ -280,7 +304,7 @@ export const SearchAlbumRow = React.memo(function SearchAlbumRow({
     <View style={styles.rowOuter}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="button"
         accessibilityLabel={`Open album ${album.title}`}
         style={styles.rowPressable}
@@ -301,7 +325,7 @@ export const SearchAlbumRow = React.memo(function SearchAlbumRow({
         <MaterialSymbol
           name="chevron_right"
           size={22}
-          color={THEME_COLORS.onSurfaceVariant}
+          color={colors.onSurfaceVariant}
         />
       </Pressable>
     </View>

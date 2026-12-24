@@ -1,7 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 
 export interface VaultPlayLogoProps {
   /** Overall square size in dp (default 40). */
@@ -37,11 +37,15 @@ const PLAY_TRIANGLE_PATH =
 export const VaultPlayLogo = React.memo(function VaultPlayLogo({
   size = 40,
   variant = "badge",
-  backgroundColor = THEME_COLORS.primary,
-  foregroundColor = THEME_COLORS.onPrimary,
-  accentColor = THEME_COLORS.secondaryContainer,
+  backgroundColor,
+  foregroundColor,
+  accentColor,
   accessibilityLabel = "VaultPlay logo",
 }: VaultPlayLogoProps): React.JSX.Element {
+  const colors = useThemeColors();
+  const resolvedBg = backgroundColor ?? colors.primary;
+  const resolvedFg = foregroundColor ?? colors.onPrimary;
+  const resolvedAccent = accentColor ?? colors.secondaryContainer;
   const isBadge = variant === "badge";
   const viewBox = isBadge ? "80 80 864 864" : "172 172 680 680";
 
@@ -49,23 +53,23 @@ export const VaultPlayLogo = React.memo(function VaultPlayLogo({
     <Svg width={size} height={size} viewBox={viewBox} fill="none">
       <Path
         d={DIAL_NOTCHES_PATH}
-        stroke={accentColor}
+        stroke={resolvedAccent}
         strokeWidth={23.12}
         strokeLinecap="round"
       />
       <Path
         d={OUTER_RING_PATH}
-        stroke={foregroundColor}
+        stroke={resolvedFg}
         strokeWidth={45.9}
         strokeLinecap="butt"
       />
       <Path
         d={VINYL_GROOVES_PATH}
-        stroke={accentColor}
+        stroke={resolvedAccent}
         strokeWidth={21.08}
         strokeLinecap="round"
       />
-      <Path d={PLAY_TRIANGLE_PATH} fill={foregroundColor} />
+      <Path d={PLAY_TRIANGLE_PATH} fill={resolvedFg} />
     </Svg>
   );
 
@@ -91,7 +95,7 @@ export const VaultPlayLogo = React.memo(function VaultPlayLogo({
         width: size,
         height: size,
         borderRadius: Math.round(size * 0.3),
-        backgroundColor,
+        backgroundColor: resolvedBg,
         alignItems: "center",
         justifyContent: "center",
         overflow: "hidden",

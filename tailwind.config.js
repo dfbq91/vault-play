@@ -1,44 +1,55 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: "class",
   content: ["./App.tsx", "./src/**/*.{ts,tsx}"],
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
       colors: {
-        // Active v1 semantic tokens (Daylight & Teal Light)
-        // Keeping semantic names allows Midnight & Teal Dark mode post-v1 without screen refactors
-        primary: "#00685F",
-        "on-primary": "#FFFFFF",
-        "primary-container": "#008378",
-        "on-primary-container": "#F4FFFC",
-        secondary: "#3F6560",
-        "on-secondary": "#FFFFFF",
-        "secondary-container": "#C2EBE3",
-        "on-secondary-container": "#456B66",
-        tertiary: "#924628",
-        "on-tertiary": "#FFFFFF",
-        error: "#BA1A1A",
-        "on-error": "#FFFFFF",
-        "error-container": "#FFDAD6",
-        "on-error-container": "#93000A",
-        warning: "#C25E00",
-        "warning-container": "#FFF0D6",
-        "on-warning-container": "#6B2E00",
-        "warning-border": "#F0B469",
-        surface: "#F8F9FF",
-        background: "#F8F9FF",
-        "surface-container-lowest": "#FFFFFF",
-        "surface-container-low": "#EFF4FF",
-        "surface-container": "#E5EEFF",
-        "surface-container-high": "#DCE9FF",
-        "surface-container-highest": "#D3E4FE",
-        "on-surface": "#0B1C30",
-        "on-surface-variant": "#3D4947",
-        outline: "#6D7A77",
-        "outline-variant": "#BCC9C6",
-        "inverse-surface": "#213145",
-        "inverse-on-surface": "#EAF1FF",
-        "inverse-primary": "#6BD8CB",
+        // Semantic tokens backed by CSS variables (Daylight & Teal Light / Midnight & Teal Dark)
+        primary: "rgb(var(--color-primary) / <alpha-value>)",
+        "on-primary": "rgb(var(--color-on-primary) / <alpha-value>)",
+        "primary-container": "rgb(var(--color-primary-container) / <alpha-value>)",
+        "on-primary-container":
+          "rgb(var(--color-on-primary-container) / <alpha-value>)",
+        secondary: "rgb(var(--color-secondary) / <alpha-value>)",
+        "on-secondary": "rgb(var(--color-on-secondary) / <alpha-value>)",
+        "secondary-container":
+          "rgb(var(--color-secondary-container) / <alpha-value>)",
+        "on-secondary-container":
+          "rgb(var(--color-on-secondary-container) / <alpha-value>)",
+        tertiary: "rgb(var(--color-tertiary) / <alpha-value>)",
+        "on-tertiary": "rgb(var(--color-on-tertiary) / <alpha-value>)",
+        error: "rgb(var(--color-error) / <alpha-value>)",
+        "on-error": "rgb(var(--color-on-error) / <alpha-value>)",
+        "error-container": "rgb(var(--color-error-container) / <alpha-value>)",
+        "on-error-container":
+          "rgb(var(--color-on-error-container) / <alpha-value>)",
+        warning: "rgb(var(--color-warning) / <alpha-value>)",
+        "warning-container": "rgb(var(--color-warning-container) / <alpha-value>)",
+        "on-warning-container":
+          "rgb(var(--color-on-warning-container) / <alpha-value>)",
+        "warning-border": "rgb(var(--color-warning-border) / <alpha-value>)",
+        surface: "rgb(var(--color-surface) / <alpha-value>)",
+        background: "rgb(var(--color-background) / <alpha-value>)",
+        "surface-container-lowest":
+          "rgb(var(--color-surface-container-lowest) / <alpha-value>)",
+        "surface-container-low":
+          "rgb(var(--color-surface-container-low) / <alpha-value>)",
+        "surface-container": "rgb(var(--color-surface-container) / <alpha-value>)",
+        "surface-container-high":
+          "rgb(var(--color-surface-container-high) / <alpha-value>)",
+        "surface-container-highest":
+          "rgb(var(--color-surface-container-highest) / <alpha-value>)",
+        "on-surface": "rgb(var(--color-on-surface) / <alpha-value>)",
+        "on-surface-variant":
+          "rgb(var(--color-on-surface-variant) / <alpha-value>)",
+        outline: "rgb(var(--color-outline) / <alpha-value>)",
+        "outline-variant": "rgb(var(--color-outline-variant) / <alpha-value>)",
+        "inverse-surface": "rgb(var(--color-inverse-surface) / <alpha-value>)",
+        "inverse-on-surface":
+          "rgb(var(--color-inverse-on-surface) / <alpha-value>)",
+        "inverse-primary": "rgb(var(--color-inverse-primary) / <alpha-value>)",
       },
       fontFamily: {
         headline: ["RedHatDisplay_700Bold"],

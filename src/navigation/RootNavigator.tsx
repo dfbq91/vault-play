@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
-import { DefaultTheme, NavigationContainer } from "@react-navigation/native";
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AlbumDetailScreen } from "../screens/AlbumDetailScreen";
 import { ArtistDetailScreen } from "../screens/ArtistDetailScreen";
@@ -17,28 +21,32 @@ import { QueueScreen } from "../screens/QueueScreen";
 import { SearchScreen } from "../screens/SearchScreen";
 import { SelectSongsScreen } from "../screens/SelectSongsScreen";
 import { useLibraryAccess } from "../state/LibraryContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useTheme } from "../state/ThemeContext";
 import type { RootStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const VAULTPLAY_NAV_THEME = {
-  ...DefaultTheme,
-  dark: false,
-  colors: {
-    ...DefaultTheme.colors,
-    primary: THEME_COLORS.primary,
-    background: THEME_COLORS.surface,
-    card: THEME_COLORS.surface,
-    text: THEME_COLORS.onSurface,
-    border: THEME_COLORS.outlineVariant,
-    notification: THEME_COLORS.primary,
-  },
-};
-
 export function RootNavigator(): React.JSX.Element {
   const accessState = useLibraryAccess();
+  const { isDark, colors } = useTheme();
   const splashHiddenRef = useRef(false);
+
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: isDark,
+      colors: {
+        ...base.colors,
+        primary: colors.primary,
+        background: colors.surface,
+        card: colors.surface,
+        text: colors.onSurface,
+        border: colors.outlineVariant,
+        notification: colors.primary,
+      },
+    };
+  }, [isDark, colors]);
 
   const hideSplashIfReady = useCallback(() => {
     if (accessState !== "loading" && !splashHiddenRef.current) {
@@ -53,16 +61,16 @@ export function RootNavigator(): React.JSX.Element {
 
   if (accessState === "loading") {
     // Native splash screen stays visible during the brief async SQLite + permission check
-    return <View style={{ flex: 1, backgroundColor: THEME_COLORS.surface }} />;
+    return <View style={{ flex: 1, backgroundColor: colors.surface }} />;
   }
 
   return (
     <View style={{ flex: 1 }} onLayout={hideSplashIfReady}>
-      <NavigationContainer theme={VAULTPLAY_NAV_THEME}>
+      <NavigationContainer theme={navTheme}>
         <Stack.Navigator
           screenOptions={{
             headerShown: false,
-            contentStyle: { backgroundColor: THEME_COLORS.surface },
+            contentStyle: { backgroundColor: colors.surface },
             animation: "slide_from_right",
             freezeOnBlur: true,
           }}

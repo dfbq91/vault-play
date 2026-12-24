@@ -20,7 +20,13 @@ import {
   usePlaybackActions,
   usePlaybackSnapshot,
 } from "../state/PlaybackContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useTheme } from "../state/ThemeContext";
+import {
+  DARK_COLORS,
+  LIGHT_COLORS,
+  type ThemeMode,
+  type VaultPlayColorTokens,
+} from "../theme/tokens";
 import type { QueueItem, Song } from "../types/domain";
 import { formatDuration, pluralize } from "../utils/format";
 
@@ -30,78 +36,86 @@ const QUEUE_CARD_HEIGHT = 68;
 const QUEUE_ROW_GAP = 8;
 const QUEUE_ROW_STRIDE = QUEUE_CARD_HEIGHT + QUEUE_ROW_GAP;
 
-const ROW_RIPPLE = { color: THEME_COLORS.surfaceContainerLow };
-const REMOVE_RIPPLE = {
-  color: THEME_COLORS.surfaceContainerHigh,
-  borderless: true,
-  radius: 24,
-};
+function buildQueueRowAssets(c: VaultPlayColorTokens) {
+  return {
+    rowRipple: { color: c.surfaceContainerLow },
+    removeRipple: {
+      color: c.surfaceContainerHigh,
+      borderless: true,
+      radius: 24,
+    },
+    styles: StyleSheet.create({
+      rowOuter: {
+        height: QUEUE_CARD_HEIGHT,
+        marginBottom: QUEUE_ROW_GAP,
+      },
+      rowCard: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        height: QUEUE_CARD_HEIGHT,
+        paddingHorizontal: 4,
+        borderRadius: 12,
+        borderWidth: 1,
+        backgroundColor: c.surfaceContainerLowest,
+        borderColor: "transparent",
+      },
+      dragHandle: {
+        width: 48,
+        height: 48,
+        borderRadius: 9999,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      },
+      tappableBody: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        minWidth: 0,
+        height: "100%",
+      },
+      textCol: {
+        flex: 1,
+        minWidth: 0,
+      },
+      titleText: {
+        fontFamily: "Commissioner_600SemiBold",
+        fontSize: 16,
+        lineHeight: 22,
+        color: c.onSurface,
+      },
+      artistText: {
+        fontFamily: "Commissioner_400Regular",
+        fontSize: 14,
+        lineHeight: 20,
+        color: c.onSurfaceVariant,
+      },
+      durationText: {
+        fontFamily: "RedHatMono_500Medium",
+        fontSize: 12,
+        lineHeight: 16,
+        color: c.onSurfaceVariant,
+        fontVariant: ["tabular-nums"],
+        flexShrink: 0,
+      },
+      removeBtn: {
+        width: 48,
+        height: 48,
+        borderRadius: 9999,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      },
+    }),
+  };
+}
 
-const styles = StyleSheet.create({
-  rowOuter: {
-    height: QUEUE_CARD_HEIGHT,
-    marginBottom: QUEUE_ROW_GAP,
-  },
-  rowCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    height: QUEUE_CARD_HEIGHT,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: THEME_COLORS.surfaceContainerLowest,
-    borderColor: "transparent",
-  },
-  dragHandle: {
-    width: 48,
-    height: 48,
-    borderRadius: 9999,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  tappableBody: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minWidth: 0,
-    height: "100%",
-  },
-  textCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  titleText: {
-    fontFamily: "Commissioner_600SemiBold",
-    fontSize: 16,
-    lineHeight: 22,
-    color: THEME_COLORS.onSurface,
-  },
-  artistText: {
-    fontFamily: "Commissioner_400Regular",
-    fontSize: 14,
-    lineHeight: 20,
-    color: THEME_COLORS.onSurfaceVariant,
-  },
-  durationText: {
-    fontFamily: "RedHatMono_500Medium",
-    fontSize: 12,
-    lineHeight: 16,
-    color: THEME_COLORS.onSurfaceVariant,
-    fontVariant: ["tabular-nums"],
-    flexShrink: 0,
-  },
-  removeBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 9999,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-});
+const QUEUE_ROW_ASSETS: Record<ThemeMode, ReturnType<typeof buildQueueRowAssets>> = {
+  light: buildQueueRowAssets(LIGHT_COLORS),
+  dark: buildQueueRowAssets(DARK_COLORS),
+};
 
 function fireLightHaptic(): void {
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -140,6 +154,12 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
   onPressPlay,
   onRemove,
 }: DraggableQueueRowProps): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple, removeRipple } = QUEUE_ROW_ASSETS[mode];
+  const primaryColor = colors.primary;
+  const activeBgColor = colors.surfaceContainerLow;
+  const idleBgColor = colors.surfaceContainerLowest;
+
   const handleRemove = useCallback(() => {
     onRemove(item.queueItemId);
   }, [onRemove, item.queueItemId]);
@@ -240,12 +260,10 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
   const cardHighlightStyle = useAnimatedStyle(() => {
     const active = draggingIndexSV.value === index;
     return {
-      borderColor: active ? THEME_COLORS.primary : "transparent",
-      backgroundColor: active
-        ? THEME_COLORS.surfaceContainerLow
-        : THEME_COLORS.surfaceContainerLowest,
+      borderColor: active ? primaryColor : "transparent",
+      backgroundColor: active ? activeBgColor : idleBgColor,
     };
-  });
+  }, [primaryColor, activeBgColor, idleBgColor]);
 
   return (
     <Animated.View style={[styles.rowOuter, animatedRowStyle]}>
@@ -254,11 +272,11 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
         enabled={!isDraggingAny}
         height={QUEUE_CARD_HEIGHT}
         borderRadius={12}
-        backdropColor={THEME_COLORS.error}
+        backdropColor={colors.error}
         backdropIcon="delete"
-        backdropIconColor={THEME_COLORS.onError}
+        backdropIconColor={colors.onError}
         backdropLabel="Remove"
-        backdropLabelColor={THEME_COLORS.onError}
+        backdropLabelColor={colors.onError}
         onCommit={handleRemove}
       >
         <Animated.View style={[styles.rowCard, cardHighlightStyle]}>
@@ -273,7 +291,7 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
               <MaterialSymbol
                 name="drag_handle"
                 size={22}
-                color={THEME_COLORS.onSurfaceVariant}
+                color={colors.onSurfaceVariant}
               />
             </View>
           </GestureDetector>
@@ -281,7 +299,7 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
           {/* Tappable body: jump directly to playing this queued song */}
           <Pressable
             onPress={handlePressPlay}
-            android_ripple={ROW_RIPPLE}
+            android_ripple={rowRipple}
             accessibilityRole="button"
             accessibilityLabel={`Play ${song?.title ?? "song"} now`}
             style={styles.tappableBody}
@@ -307,7 +325,7 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
           {/* 48 dp Remove button */}
           <Pressable
             onPress={handleRemove}
-            android_ripple={REMOVE_RIPPLE}
+            android_ripple={removeRipple}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${song?.title ?? "song"} from queue`}
             style={styles.removeBtn}
@@ -315,7 +333,7 @@ const DraggableQueueRow = React.memo(function DraggableQueueRow({
             <MaterialSymbol
               name="close"
               size={20}
-              color={THEME_COLORS.onSurfaceVariant}
+              color={colors.onSurfaceVariant}
             />
           </Pressable>
         </Animated.View>
@@ -336,6 +354,7 @@ const keyByQueueItemId = (item: QueueItem) => item.queueItemId;
  */
 export function QueueScreen({ navigation }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const snapshot = usePlaybackSnapshot();
   const { service } = usePlaybackActions();
   const { songsById } = useLibraryCatalog();
@@ -445,7 +464,7 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
               <MaterialSymbol
                 name="graphic_eq"
                 size={22}
-                color={THEME_COLORS.primary}
+                color={colors.primary}
               />
             </View>
           ) : (
@@ -473,7 +492,7 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
         </View>
       </View>
     ),
-    [current, upNextCount]
+    [current, upNextCount, colors.primary]
   );
 
   const listEmpty = useMemo(
@@ -483,7 +502,7 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
           <MaterialSymbol
             name="queue_music"
             size={28}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
         </View>
         <Text className="font-body text-body-md text-on-surface-variant text-center max-w-[260px]">
@@ -491,7 +510,7 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
         </Text>
       </View>
     ),
-    []
+    [colors.primary]
   );
 
   return (
@@ -508,14 +527,14 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
           className="w-12 h-12 rounded-full items-center justify-center shrink-0"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainer }
+              ? { backgroundColor: colors.surfaceContainer }
               : undefined
           }
         >
           <MaterialSymbol
             name="close"
             size={24}
-            color={THEME_COLORS.onSurface}
+            color={colors.onSurface}
           />
         </Pressable>
 
@@ -532,7 +551,7 @@ export function QueueScreen({ navigation }: Props): React.JSX.Element {
           style={({ pressed }) => [
             upNextCount === 0 ? { opacity: 0.4 } : undefined,
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainer }
+              ? { backgroundColor: colors.surfaceContainer }
               : undefined,
           ]}
         >

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AlphabetFastScroller,
@@ -37,9 +38,9 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useTheme } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import type { SongSortOrder } from "../storage/libraryRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Album, Artist, Folder, Genre, Song } from "../types/domain";
 import {
   extractFileNameWithoutExtension,
@@ -98,13 +99,11 @@ const styles = StyleSheet.create({
   scanProgressRail: {
     width: "100%",
     height: 2,
-    backgroundColor: THEME_COLORS.surfaceContainerHighest,
     overflow: "hidden",
   },
   scanProgressFill: {
     width: "100%",
     height: "100%",
-    backgroundColor: THEME_COLORS.primary,
     transformOrigin: "left",
   },
 });
@@ -152,6 +151,13 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
     usePlaybackActions();
   const { openSongMenu } = useSongOverlayActions();
   const { showToast } = useToastActions();
+  const { isDark, colors, toggleTheme } = useTheme();
+
+  const handleToggleTheme = useCallback(() => {
+    void Haptics.selectionAsync().catch(() => {});
+    const next = toggleTheme();
+    showToast(next === "dark" ? "Dark theme enabled" : "Light theme enabled");
+  }, [toggleTheme, showToast]);
 
   // Deterministic square album artwork pixel width for 2-column FlashList grid
   const albumArtSize = useMemo(() => {
@@ -356,7 +362,7 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
           <MaterialSymbol
             name="swipe_right"
             size={18}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
           <Text
             numberOfLines={1}
@@ -373,14 +379,14 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
           className="flex-row items-center gap-gutter-xs min-h-[48px] px-gutter-md rounded-full bg-surface-container-low border border-outline-variant shrink-0"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainer }
+              ? { backgroundColor: colors.surfaceContainer }
               : undefined
           }
         >
           <MaterialSymbol
             name="sort"
             size={18}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
           <Text className="font-label text-label-md text-on-surface">
             {getSortLabel(sortOrder)}
@@ -388,7 +394,7 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
         </Pressable>
       </View>
     ),
-    [cycleSortOrder, sortOrder]
+    [cycleSortOrder, sortOrder, colors.primary, colors.surfaceContainer]
   );
 
   const albumsHeader = useMemo(
@@ -466,14 +472,14 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
           className="flex-row items-center gap-gutter-xs min-h-[48px] px-gutter-md rounded-full bg-surface-container-high shrink-0"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+              ? { backgroundColor: colors.surfaceContainerHighest }
               : undefined
           }
         >
           <MaterialSymbol
             name="create_new_folder"
             size={18}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
           <Text className="font-label text-label-md text-on-surface">
             Choose folder
@@ -481,7 +487,12 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
         </Pressable>
       </View>
     ),
-    [folders.length, chooseFolderManually]
+    [
+      folders.length,
+      chooseFolderManually,
+      colors.surfaceContainerHighest,
+      colors.primary,
+    ]
   );
 
   const isEmpty = songs.length === 0;
@@ -519,14 +530,14 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                 className="flex-row items-center justify-center gap-gutter-xs min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                    ? { backgroundColor: colors.surfaceContainerHighest }
                     : undefined
                 }
               >
                 <MaterialSymbol
                   name="shuffle"
                   size={20}
-                  color={THEME_COLORS.primary}
+                  color={colors.primary}
                 />
                 <Text className="font-label text-label-lg text-on-surface">
                   Shuffle
@@ -535,20 +546,41 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
             ) : null}
 
             <Pressable
+              onPress={handleToggleTheme}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isDark ? "Switch to light theme" : "Switch to dark theme"
+              }
+              accessibilityState={{ checked: isDark }}
+              className="w-12 h-12 rounded-full bg-surface-container-high items-center justify-center shrink-0"
+              style={({ pressed }) =>
+                pressed
+                  ? { backgroundColor: colors.surfaceContainerHighest }
+                  : undefined
+              }
+            >
+              <MaterialSymbol
+                name={isDark ? "light_mode" : "dark_mode"}
+                size={22}
+                color={colors.onSurface}
+              />
+            </Pressable>
+
+            <Pressable
               onPress={() => navigation.navigate("Search")}
               accessibilityRole="button"
               accessibilityLabel="Search library"
               className="w-12 h-12 rounded-full bg-surface-container-high items-center justify-center shrink-0"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                  ? { backgroundColor: colors.surfaceContainerHighest }
                   : undefined
               }
             >
               <MaterialSymbol
                 name="search"
                 size={22}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
               />
             </Pressable>
           </View>
@@ -587,11 +619,19 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
 
       {/* Non-blocking live progress bar during large progressive background scans */}
       {!isEmpty && progressiveRatio !== null ? (
-        <View style={styles.scanProgressRail}>
+        <View
+          style={[
+            styles.scanProgressRail,
+            { backgroundColor: colors.surfaceContainerHighest },
+          ]}
+        >
           <View
             style={[
               styles.scanProgressFill,
-              { transform: [{ scaleX: progressiveRatio }] },
+              {
+                backgroundColor: colors.primary,
+                transform: [{ scaleX: progressiveRatio }],
+              },
             ]}
           />
         </View>
@@ -606,8 +646,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
               <RefreshControl
                 refreshing={isScanning}
                 onRefresh={handlePullRefresh}
-                colors={[THEME_COLORS.primary]}
-                tintColor={THEME_COLORS.primary}
+                colors={[colors.primary]}
+                tintColor={colors.primary}
+                progressBackgroundColor={colors.surfaceContainer}
               />
             }
           >
@@ -641,8 +682,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                     <RefreshControl
                       refreshing={isScanning}
                       onRefresh={handlePullRefresh}
-                      colors={[THEME_COLORS.primary]}
-                      tintColor={THEME_COLORS.primary}
+                      colors={[colors.primary]}
+                      tintColor={colors.primary}
+                      progressBackgroundColor={colors.surfaceContainer}
                     />
                   }
                   contentContainerStyle={styles.songsContent}
@@ -675,8 +717,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                     <RefreshControl
                       refreshing={isScanning}
                       onRefresh={handlePullRefresh}
-                      colors={[THEME_COLORS.primary]}
-                      tintColor={THEME_COLORS.primary}
+                      colors={[colors.primary]}
+                      tintColor={colors.primary}
+                      progressBackgroundColor={colors.surfaceContainer}
                     />
                   }
                   contentContainerStyle={styles.albumsContent}
@@ -708,8 +751,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                     <RefreshControl
                       refreshing={isScanning}
                       onRefresh={handlePullRefresh}
-                      colors={[THEME_COLORS.primary]}
-                      tintColor={THEME_COLORS.primary}
+                      colors={[colors.primary]}
+                      tintColor={colors.primary}
+                      progressBackgroundColor={colors.surfaceContainer}
                     />
                   }
                   contentContainerStyle={styles.entityContent}
@@ -741,8 +785,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                     <RefreshControl
                       refreshing={isScanning}
                       onRefresh={handlePullRefresh}
-                      colors={[THEME_COLORS.primary]}
-                      tintColor={THEME_COLORS.primary}
+                      colors={[colors.primary]}
+                      tintColor={colors.primary}
+                      progressBackgroundColor={colors.surfaceContainer}
                     />
                   }
                   contentContainerStyle={styles.entityContent}
@@ -769,8 +814,9 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
                     <RefreshControl
                       refreshing={isScanning}
                       onRefresh={handlePullRefresh}
-                      colors={[THEME_COLORS.primary]}
-                      tintColor={THEME_COLORS.primary}
+                      colors={[colors.primary]}
+                      tintColor={colors.primary}
+                      progressBackgroundColor={colors.surfaceContainer}
                     />
                   }
                   contentContainerStyle={styles.foldersContent}

@@ -14,10 +14,10 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
 import { getAlbumById, getSongsByAlbum } from "../storage/libraryRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { formatDuration, pluralize } from "../utils/format";
 
@@ -50,6 +50,7 @@ export function AlbumDetailScreen({
     usePlaybackActions();
   const { openSongMenu } = useSongOverlayActions();
   const { showToast } = useToastActions();
+  const colors = useThemeColors();
 
   const { album, albumSongs } = useMemo(() => {
     const cachedAlbum = albumsById.get(route.params.albumId);
@@ -164,7 +165,7 @@ export function AlbumDetailScreen({
               className="min-h-[48px] px-gutter-md rounded-full items-center justify-center"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainer }
+                  ? { backgroundColor: colors.surfaceContainer }
                   : undefined
               }
             >
@@ -200,6 +201,7 @@ export function AlbumDetailScreen({
       handlePlayAll,
       handleShuffle,
       albumSongs.length,
+      colors.surfaceContainer,
     ]
   );
 

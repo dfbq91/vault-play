@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 
 export interface SeekBarProps {
   positionMs: number;
@@ -32,14 +32,12 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 6,
     borderRadius: 9999,
-    backgroundColor: THEME_COLORS.surfaceContainerHighest,
     overflow: "hidden",
   },
   fill: {
     width: "100%",
     height: "100%",
     borderRadius: 9999,
-    backgroundColor: THEME_COLORS.primary,
     transformOrigin: "left",
   },
   thumb: {
@@ -49,7 +47,6 @@ const styles = StyleSheet.create({
     borderRadius: THUMB_BASE_SIZE / 2,
     top: (48 - THUMB_BASE_SIZE) / 2,
     left: 0,
-    backgroundColor: THEME_COLORS.primary,
     elevation: 2,
   },
 });
@@ -67,6 +64,7 @@ export const SeekBar = React.memo(function SeekBar({
   onScrubChange,
   onSeekCommit,
 }: SeekBarProps): React.JSX.Element {
+  const colors = useThemeColors();
   const barWidthSV = useSharedValue(0);
   const durationSV = useSharedValue(durationMs);
   const ratioSV = useSharedValue(
@@ -204,10 +202,28 @@ export const SeekBar = React.memo(function SeekBar({
         accessibilityLabel="Playback progress"
         style={styles.touchArea}
       >
-        <View style={styles.rail}>
-          <Animated.View style={[styles.fill, fillStyle]} />
+        <View
+          style={[
+            styles.rail,
+            { backgroundColor: colors.surfaceContainerHighest },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.fill,
+              { backgroundColor: colors.primary },
+              fillStyle,
+            ]}
+          />
         </View>
-        <Animated.View pointerEvents="none" style={[styles.thumb, thumbStyle]} />
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.thumb,
+            { backgroundColor: colors.primary },
+            thumbStyle,
+          ]}
+        />
       </View>
     </GestureDetector>
   );

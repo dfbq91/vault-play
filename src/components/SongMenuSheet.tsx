@@ -1,7 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -13,7 +18,7 @@ import {
   useSongOverlayActions,
   useSongOverlayState,
 } from "../state/SongOverlayContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import type { Song } from "../types/domain";
 import { formatDuration } from "../utils/format";
 import { ArtworkThumb } from "./ArtworkThumb";
@@ -30,7 +35,6 @@ const styles = StyleSheet.create({
   },
   scrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: THEME_COLORS.scrim,
   },
   scrimDismiss: {
     flex: 1,
@@ -52,16 +56,27 @@ export function SongMenuSheet(): React.JSX.Element | null {
     handleShareFromMenu,
   } = useSongOverlayActions();
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
 
   const [renderedSong, setRenderedSong] = useState<Song | null>(menuSong);
+  const menuSongRef = useRef<Song | null>(menuSong);
+  menuSongRef.current = menuSong;
+  const renderedSongRef = useRef<Song | null>(renderedSong);
+  renderedSongRef.current = renderedSong;
+
   const backdropOpacity = useSharedValue(0);
   const sheetTranslateY = useSharedValue(SHEET_HIDDEN_Y);
 
   const finishClose = useCallback(() => {
-    setRenderedSong(null);
+    if (menuSongRef.current === null) {
+      setRenderedSong(null);
+    }
   }, []);
 
   useEffect(() => {
+    cancelAnimation(backdropOpacity);
+    cancelAnimation(sheetTranslateY);
+
     if (menuSong) {
       setRenderedSong(menuSong);
       backdropOpacity.value = withTiming(1, {
@@ -72,7 +87,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
         duration: 220,
         easing: ENTER_EASING,
       });
-    } else if (renderedSong) {
+    } else if (renderedSongRef.current) {
       backdropOpacity.value = withTiming(0, {
         duration: 150,
         easing: EXIT_EASING,
@@ -88,12 +103,13 @@ export function SongMenuSheet(): React.JSX.Element | null {
         }
       );
     }
-  }, [menuSong, renderedSong, backdropOpacity, sheetTranslateY, finishClose]);
+  }, [menuSong, backdropOpacity, sheetTranslateY, finishClose]);
 
   const dismissGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetY([10, 999])
+        .activeOffsetY(10)
+        .failOffsetY(-10)
         .onUpdate((event) => {
           "worklet";
           const y = Math.max(0, event.translationY);
@@ -135,8 +151,13 @@ export function SongMenuSheet(): React.JSX.Element | null {
       statusBarTranslucent
       onRequestClose={closeSongMenu}
     >
-      <View style={styles.root}>
-        <Animated.View style={[styles.scrim, scrimStyle]}>
+      <GestureHandlerRootView
+        style={styles.root}
+        pointerEvents={menuSong ? "auto" : "none"}
+      >
+        <Animated.View
+          style={[styles.scrim, { backgroundColor: colors.scrim }, scrimStyle]}
+        >
           <Pressable
             style={styles.scrimDismiss}
             onPress={closeSongMenu}
@@ -195,7 +216,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                 className="flex-row items-center gap-gutter-md min-h-[56px] px-gutter-md rounded-md"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.surfaceContainerLow }
+                    ? { backgroundColor: colors.surfaceContainerLow }
                     : undefined
                 }
               >
@@ -203,7 +224,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                   <MaterialSymbol
                     name="queue_music"
                     size={22}
-                    color={THEME_COLORS.primary}
+                    color={colors.primary}
                   />
                 </View>
                 <Text className="font-title text-title-md text-on-surface">
@@ -217,7 +238,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                 className="flex-row items-center gap-gutter-md min-h-[56px] px-gutter-md rounded-md"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.surfaceContainerLow }
+                    ? { backgroundColor: colors.surfaceContainerLow }
                     : undefined
                 }
               >
@@ -225,7 +246,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                   <MaterialSymbol
                     name="share"
                     size={22}
-                    color={THEME_COLORS.primary}
+                    color={colors.primary}
                   />
                 </View>
                 <Text className="font-title text-title-md text-on-surface">
@@ -239,7 +260,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                 className="flex-row items-center gap-gutter-md min-h-[56px] px-gutter-md rounded-md"
                 style={({ pressed }) =>
                   pressed
-                    ? { backgroundColor: THEME_COLORS.errorContainer }
+                    ? { backgroundColor: colors.errorContainer }
                     : undefined
                 }
               >
@@ -247,7 +268,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
                   <MaterialSymbol
                     name="delete"
                     size={22}
-                    color={THEME_COLORS.error}
+                    color={colors.error}
                   />
                 </View>
                 <Text className="font-title text-title-md text-error">
@@ -262,7 +283,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
               className="min-h-[48px] rounded-full bg-surface-container-high items-center justify-center mt-gutter-xs"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                  ? { backgroundColor: colors.surfaceContainerHighest }
                   : undefined
               }
             >
@@ -272,7 +293,7 @@ export function SongMenuSheet(): React.JSX.Element | null {
             </Pressable>
           </Animated.View>
         </GestureDetector>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

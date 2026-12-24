@@ -22,7 +22,7 @@ import {
   usePlaybackProgress,
   usePlaybackSnapshot,
 } from "../state/PlaybackContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import type { RepeatMode } from "../types/domain";
 import { formatDuration } from "../utils/format";
 import { formatSourceContextHeading } from "../utils/uiHelpers";
@@ -31,12 +31,6 @@ type Props = NativeStackScreenProps<RootStackParamList, "NowPlaying">;
 
 const ARTWORK_SWIPE_THRESHOLD = 64;
 const DISMISS_SWIPE_THRESHOLD = 96;
-
-const ROUND_RIPPLE = {
-  color: THEME_COLORS.surfaceContainer,
-  borderless: true,
-  radius: 24,
-};
 
 function nextRepeatMode(current: RepeatMode): RepeatMode {
   if (current === "off") return "all";
@@ -109,6 +103,16 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
   const snapshot = usePlaybackSnapshot();
   const { service } = usePlaybackActions();
   const { songsById } = useLibraryCatalog();
+  const colors = useThemeColors();
+
+  const roundRipple = useMemo(
+    () => ({
+      color: colors.surfaceContainer,
+      borderless: true,
+      radius: 24,
+    }),
+    [colors.surfaceContainer]
+  );
 
   const current = snapshot.currentSong;
   const artworkSize = Math.min(Math.max(width - 64, 220), 320);
@@ -146,7 +150,8 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
   const dismissGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetY([20, 999])
+        .activeOffsetY(20)
+        .failOffsetY(-20)
         .failOffsetX([-20, 20])
         .onUpdate((event) => {
           "worklet";
@@ -242,7 +247,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
         <View className="flex-row items-center justify-between gap-gutter-sm">
           <Pressable
             onPress={handleDismiss}
-            android_ripple={ROUND_RIPPLE}
+            android_ripple={roundRipple}
             accessibilityRole="button"
             accessibilityLabel="Dismiss Now Playing"
             className="w-12 h-12 rounded-full items-center justify-center shrink-0"
@@ -250,7 +255,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="expand_more"
               size={28}
-              color={THEME_COLORS.onSurface}
+              color={colors.onSurface}
             />
           </Pressable>
 
@@ -268,7 +273,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
 
           <Pressable
             onPress={() => navigation.navigate("Queue")}
-            android_ripple={ROUND_RIPPLE}
+            android_ripple={roundRipple}
             accessibilityRole="button"
             accessibilityLabel="Open Queue"
             className="w-12 h-12 rounded-full items-center justify-center shrink-0"
@@ -276,7 +281,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="queue_music"
               size={24}
-              color={THEME_COLORS.onSurface}
+              color={colors.onSurface}
             />
           </Pressable>
         </View>
@@ -334,7 +339,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
                 void Haptics.selectionAsync().catch(() => {});
                 void service.setShuffle(!snapshot.shuffleEnabled);
               }}
-              android_ripple={ROUND_RIPPLE}
+              android_ripple={roundRipple}
               accessibilityRole="button"
               accessibilityLabel={`Shuffle ${snapshot.shuffleEnabled ? "on" : "off"}`}
               accessibilityState={{ selected: snapshot.shuffleEnabled }}
@@ -347,15 +352,15 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
                 size={22}
                 color={
                   snapshot.shuffleEnabled
-                    ? THEME_COLORS.primary
-                    : THEME_COLORS.onSurfaceVariant
+                    ? colors.primary
+                    : colors.onSurfaceVariant
                 }
               />
             </Pressable>
 
             <Pressable
               onPress={() => void service.skipToPrevious()}
-              android_ripple={ROUND_RIPPLE}
+              android_ripple={roundRipple}
               accessibilityRole="button"
               accessibilityLabel="Previous song"
               className="w-12 h-12 rounded-full items-center justify-center"
@@ -363,7 +368,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
               <MaterialSymbol
                 name="skip_previous"
                 size={32}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
                 filled
               />
             </Pressable>
@@ -375,21 +380,21 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
               className="w-[68px] h-[68px] rounded-full bg-primary items-center justify-center shadow-sm"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.primaryContainer }
+                  ? { backgroundColor: colors.primaryContainer }
                   : undefined
               }
             >
               <MaterialSymbol
                 name={snapshot.isPlaying ? "pause" : "play_arrow"}
                 size={34}
-                color={THEME_COLORS.onPrimary}
+                color={colors.onPrimary}
                 filled
               />
             </Pressable>
 
             <Pressable
               onPress={() => void service.skipToNext()}
-              android_ripple={ROUND_RIPPLE}
+              android_ripple={roundRipple}
               accessibilityRole="button"
               accessibilityLabel="Next song"
               className="w-12 h-12 rounded-full items-center justify-center"
@@ -397,7 +402,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
               <MaterialSymbol
                 name="skip_next"
                 size={32}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
                 filled
               />
             </Pressable>
@@ -407,7 +412,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
                 void Haptics.selectionAsync().catch(() => {});
                 void service.setRepeatMode(nextRepeatMode(snapshot.repeatMode));
               }}
-              android_ripple={ROUND_RIPPLE}
+              android_ripple={roundRipple}
               accessibilityRole="button"
               accessibilityLabel={`Repeat ${snapshot.repeatMode}`}
               accessibilityState={{ selected: snapshot.repeatMode !== "off" }}
@@ -420,8 +425,8 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
                 size={22}
                 color={
                   snapshot.repeatMode !== "off"
-                    ? THEME_COLORS.primary
-                    : THEME_COLORS.onSurfaceVariant
+                    ? colors.primary
+                    : colors.onSurfaceVariant
                 }
               />
             </Pressable>
@@ -438,7 +443,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
           className="flex-row items-center justify-between gap-gutter-sm min-h-[48px] px-gutter-lg rounded-full bg-surface-container border border-outline-variant/60"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHigh }
+              ? { backgroundColor: colors.surfaceContainerHigh }
               : undefined
           }
         >
@@ -446,7 +451,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="queue_music"
               size={20}
-              color={THEME_COLORS.primary}
+              color={colors.primary}
             />
             <Text
               numberOfLines={1}
@@ -458,7 +463,7 @@ export function NowPlayingScreen({ navigation }: Props): React.JSX.Element {
           <MaterialSymbol
             name="chevron_right"
             size={20}
-            color={THEME_COLORS.onSurfaceVariant}
+            color={colors.onSurfaceVariant}
           />
         </Pressable>
       </Animated.View>

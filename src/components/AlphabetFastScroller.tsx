@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import {
   buildAlphabetSections,
   type AlphabetSection,
@@ -32,7 +32,6 @@ const styles = StyleSheet.create({
     width: 24,
     paddingVertical: 6,
     borderRadius: 9999,
-    backgroundColor: "rgba(229, 238, 255, 0.88)",
     alignItems: "center",
     justifyContent: "space-between",
   },
@@ -40,11 +39,9 @@ const styles = StyleSheet.create({
     fontFamily: "RedHatMono_500Medium",
     fontSize: 10,
     lineHeight: 14,
-    color: THEME_COLORS.onSurfaceVariant,
     textAlign: "center",
   },
   letterActive: {
-    color: THEME_COLORS.primary,
     fontFamily: "Commissioner_600SemiBold",
   },
   bubble: {
@@ -53,7 +50,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: THEME_COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
     elevation: 6,
@@ -62,7 +58,6 @@ const styles = StyleSheet.create({
     fontFamily: "RedHatDisplay_700Bold",
     fontSize: 22,
     lineHeight: 26,
-    color: THEME_COLORS.onPrimary,
   },
 });
 
@@ -82,6 +77,7 @@ export const AlphabetFastScroller = React.memo(function AlphabetFastScroller({
   visible,
   onJumpToIndex,
 }: AlphabetFastScrollerProps): React.JSX.Element | null {
+  const colors = useThemeColors();
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const railHeightSV = useSharedValue(0);
   const bubbleOpacitySV = useSharedValue(0);
@@ -174,21 +170,34 @@ export const AlphabetFastScroller = React.memo(function AlphabetFastScroller({
         <View
           onLayout={handleRailLayout}
           accessibilityLabel="Alphabet fast scroll"
-          style={styles.rail}
+          style={[styles.rail, { backgroundColor: colors.fastScrollerRailBg }]}
         >
           {sections.map((section) => {
             const isSelected = activeLetter === section.letter;
             return (
               <Text
                 key={section.letter}
-                style={[styles.letter, isSelected && styles.letterActive]}
+                style={[
+                  styles.letter,
+                  { color: colors.onSurfaceVariant },
+                  isSelected && [styles.letterActive, { color: colors.primary }],
+                ]}
               >
                 {section.letter}
               </Text>
             );
           })}
-          <Animated.View pointerEvents="none" style={[styles.bubble, bubbleStyle]}>
-            <Text style={styles.bubbleText}>{activeLetter ?? ""}</Text>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.bubble,
+              { backgroundColor: colors.primary },
+              bubbleStyle,
+            ]}
+          >
+            <Text style={[styles.bubbleText, { color: colors.onPrimary }]}>
+              {activeLetter ?? ""}
+            </Text>
           </Animated.View>
         </View>
       </GestureDetector>

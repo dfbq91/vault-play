@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -6,7 +6,7 @@ import {
   usePlaybackProgress,
   usePlaybackSnapshot,
 } from "../state/PlaybackContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { ArtworkThumb } from "./ArtworkThumb";
 import { MaterialSymbol } from "./MaterialSymbol";
 
@@ -18,28 +18,14 @@ const styles = StyleSheet.create({
   progressRail: {
     width: "100%",
     height: 3,
-    backgroundColor: THEME_COLORS.surfaceContainerHighest,
     overflow: "hidden",
   },
   progressFill: {
     width: "100%",
     height: "100%",
-    backgroundColor: THEME_COLORS.primary,
     transformOrigin: "left",
   },
 });
-
-const PLAY_RIPPLE = {
-  color: THEME_COLORS.primaryContainer,
-  borderless: true,
-  radius: 24,
-};
-const NEXT_RIPPLE = {
-  color: THEME_COLORS.surfaceContainerHigh,
-  borderless: true,
-  radius: 24,
-};
-const BODY_RIPPLE = { color: THEME_COLORS.surfaceContainerHigh };
 
 const MiniPlayerProgressBar = React.memo(function MiniPlayerProgressBar({
   fallbackDurationMs,
@@ -47,16 +33,25 @@ const MiniPlayerProgressBar = React.memo(function MiniPlayerProgressBar({
   fallbackDurationMs: number;
 }): React.JSX.Element {
   const { positionMs, durationMs } = usePlaybackProgress();
+  const colors = useThemeColors();
   const totalMs = durationMs || fallbackDurationMs;
   const progressRatio =
     totalMs > 0 ? Math.max(0, Math.min(1, positionMs / totalMs)) : 0;
 
   return (
-    <View style={styles.progressRail}>
+    <View
+      style={[
+        styles.progressRail,
+        { backgroundColor: colors.surfaceContainerHighest },
+      ]}
+    >
       <View
         style={[
           styles.progressFill,
-          { transform: [{ scaleX: progressRatio }] },
+          {
+            backgroundColor: colors.primary,
+            transform: [{ scaleX: progressRatio }],
+          },
         ]}
       />
     </View>
@@ -76,7 +71,25 @@ export const MiniPlayer = React.memo(function MiniPlayer({
   const snapshot = usePlaybackSnapshot();
   const { service } = usePlaybackActions();
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const current = snapshot.currentSong;
+
+  const ripples = useMemo(
+    () => ({
+      play: {
+        color: colors.primaryContainer,
+        borderless: true,
+        radius: 24,
+      },
+      next: {
+        color: colors.surfaceContainerHigh,
+        borderless: true,
+        radius: 24,
+      },
+      body: { color: colors.surfaceContainerHigh },
+    }),
+    [colors.primaryContainer, colors.surfaceContainerHigh]
+  );
 
   if (!current) {
     return null;
@@ -93,7 +106,7 @@ export const MiniPlayer = React.memo(function MiniPlayer({
       <View className="flex-row items-center gap-gutter-sm px-page-margin py-gutter-sm">
         <Pressable
           onPress={onOpenNowPlaying}
-          android_ripple={BODY_RIPPLE}
+          android_ripple={ripples.body}
           accessibilityRole="button"
           accessibilityLabel={`Open Now Playing for ${current.title}`}
           className="flex-row items-center gap-gutter-md flex-1 min-w-0 min-h-[48px] rounded-md"
@@ -118,7 +131,7 @@ export const MiniPlayer = React.memo(function MiniPlayer({
         <View className="flex-row items-center gap-gutter-xs shrink-0">
           <Pressable
             onPress={() => void service.togglePlayback()}
-            android_ripple={PLAY_RIPPLE}
+            android_ripple={ripples.play}
             accessibilityRole="button"
             accessibilityLabel={
               snapshot.isPlaying
@@ -130,14 +143,14 @@ export const MiniPlayer = React.memo(function MiniPlayer({
             <MaterialSymbol
               name={snapshot.isPlaying ? "pause" : "play_arrow"}
               size={24}
-              color={THEME_COLORS.onPrimary}
+              color={colors.onPrimary}
               filled
             />
           </Pressable>
 
           <Pressable
             onPress={() => void service.skipToNext()}
-            android_ripple={NEXT_RIPPLE}
+            android_ripple={ripples.next}
             accessibilityRole="button"
             accessibilityLabel="Next song"
             className="w-12 h-12 rounded-full items-center justify-center shrink-0"
@@ -145,7 +158,7 @@ export const MiniPlayer = React.memo(function MiniPlayer({
             <MaterialSymbol
               name="skip_next"
               size={26}
-              color={THEME_COLORS.onSurface}
+              color={colors.onSurface}
               filled
             />
           </Pressable>

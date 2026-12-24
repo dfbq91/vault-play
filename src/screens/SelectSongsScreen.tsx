@@ -9,68 +9,85 @@ import { MaterialSymbol } from "../components/MaterialSymbol";
 import { extractFilename } from "../metadata/filenameSanitizer";
 import type { RootStackParamList } from "../navigation/types";
 import { useLibraryCatalog } from "../state/LibraryContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useTheme } from "../state/ThemeContext";
+import {
+  DARK_COLORS,
+  LIGHT_COLORS,
+  type ThemeMode,
+  type VaultPlayColorTokens,
+} from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { formatSongsOnDevice } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "SelectSongs">;
 
-const SELECTED_BORDER = "rgba(0, 104, 95, 0.40)";
-const ROW_RIPPLE = { color: THEME_COLORS.surfaceContainerLow };
 const MVCP_DISABLED = { disabled: true } as const;
 const keyById = (item: Song) => item.id;
 
-const styles = StyleSheet.create({
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 24,
-  },
-  rowWrapper: {
-    marginBottom: 8,
-  },
-  rowBase: {
-    width: "100%",
-    minHeight: 72,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: THEME_COLORS.surfaceContainerLowest,
-  },
-  rowUnselected: {
-    borderColor: THEME_COLORS.outlineVariant,
-  },
-  rowSelected: {
-    borderColor: SELECTED_BORDER,
-  },
-  textCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  titleText: {
-    fontFamily: "Commissioner_600SemiBold",
-    fontSize: 16,
-    lineHeight: 22,
-    color: THEME_COLORS.onSurface,
-  },
-  artistText: {
-    fontFamily: "Commissioner_400Regular",
-    fontSize: 14,
-    lineHeight: 20,
-    color: THEME_COLORS.onSurfaceVariant,
-  },
-  filenameText: {
-    fontFamily: "RedHatMono_500Medium",
-    fontSize: 12,
-    lineHeight: 16,
-    color: THEME_COLORS.outline,
-  },
-});
+function buildSelectSongsAssets(c: VaultPlayColorTokens) {
+  return {
+    rowRipple: { color: c.surfaceContainerLow },
+    styles: StyleSheet.create({
+      listContent: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 24,
+      },
+      rowWrapper: {
+        marginBottom: 8,
+      },
+      rowBase: {
+        width: "100%",
+        minHeight: 72,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 12,
+        borderWidth: 1,
+        backgroundColor: c.surfaceContainerLowest,
+      },
+      rowUnselected: {
+        borderColor: c.outlineVariant,
+      },
+      rowSelected: {
+        borderColor: c.selectedBorder,
+      },
+      textCol: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+      },
+      titleText: {
+        fontFamily: "Commissioner_600SemiBold",
+        fontSize: 16,
+        lineHeight: 22,
+        color: c.onSurface,
+      },
+      artistText: {
+        fontFamily: "Commissioner_400Regular",
+        fontSize: 14,
+        lineHeight: 20,
+        color: c.onSurfaceVariant,
+      },
+      filenameText: {
+        fontFamily: "RedHatMono_500Medium",
+        fontSize: 12,
+        lineHeight: 16,
+        color: c.outline,
+      },
+    }),
+  };
+}
+
+const SELECT_SONGS_ASSETS: Record<
+  ThemeMode,
+  ReturnType<typeof buildSelectSongsAssets>
+> = {
+  light: buildSelectSongsAssets(LIGHT_COLORS),
+  dark: buildSelectSongsAssets(DARK_COLORS),
+};
 
 interface SelectableSongRowProps {
   song: Song;
@@ -83,6 +100,8 @@ const SelectableSongRow = React.memo(function SelectableSongRow({
   selected,
   onToggle,
 }: SelectableSongRowProps): React.JSX.Element {
+  const { mode, colors } = useTheme();
+  const { styles, rowRipple } = SELECT_SONGS_ASSETS[mode];
   const handlePress = useCallback(() => {
     onToggle(song.id);
   }, [onToggle, song.id]);
@@ -93,7 +112,7 @@ const SelectableSongRow = React.memo(function SelectableSongRow({
     <View style={styles.rowWrapper}>
       <Pressable
         onPress={handlePress}
-        android_ripple={ROW_RIPPLE}
+        android_ripple={rowRipple}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: selected }}
         accessibilityLabel={`${song.title} by ${song.artist}, file ${filename}`}
@@ -105,7 +124,7 @@ const SelectableSongRow = React.memo(function SelectableSongRow({
         <MaterialSymbol
           name={selected ? "check_box" : "check_box_outline_blank"}
           size={24}
-          color={selected ? THEME_COLORS.primary : THEME_COLORS.outline}
+          color={selected ? colors.primary : colors.outline}
           filled={selected}
         />
 
@@ -138,6 +157,8 @@ export function SelectSongsScreen({
   navigation,
 }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { mode, colors } = useTheme();
+  const { styles } = SELECT_SONGS_ASSETS[mode];
   const { songs: allSongs, songsById } = useLibraryCatalog();
 
   const candidateSongs = useMemo<Song[]>(() => {
@@ -233,14 +254,14 @@ export function SelectSongsScreen({
         <MaterialSymbol
           name="touch_app"
           size={18}
-          color={THEME_COLORS.primary}
+          color={colors.primary}
         />
         <Text className="font-label text-label-md text-on-surface-variant">
           Long-press a song to select · Tap to toggle
         </Text>
       </View>
     ),
-    []
+    [colors.primary]
   );
 
   return (
@@ -259,14 +280,14 @@ export function SelectSongsScreen({
               className="w-12 h-12 rounded-full items-center justify-center shrink-0"
               style={({ pressed }) =>
                 pressed
-                  ? { backgroundColor: THEME_COLORS.surfaceContainer }
+                  ? { backgroundColor: colors.surfaceContainer }
                   : undefined
               }
             >
               <MaterialSymbol
                 name="close"
                 size={24}
-                color={THEME_COLORS.onSurface}
+                color={colors.onSurface}
               />
             </Pressable>
 
@@ -295,7 +316,7 @@ export function SelectSongsScreen({
             className="min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high items-center justify-center shrink-0"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                ? { backgroundColor: colors.surfaceContainerHighest }
                 : undefined
             }
           >
@@ -333,14 +354,14 @@ export function SelectSongsScreen({
             className="w-full flex-row items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-lg rounded-full bg-primary"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.primaryContainer }
+                ? { backgroundColor: colors.primaryContainer }
                 : undefined
             }
           >
             <MaterialSymbol
               name="auto_fix_high"
               size={20}
-              color={THEME_COLORS.onPrimary}
+              color={colors.onPrimary}
             />
             <Text
               numberOfLines={1}
@@ -358,14 +379,14 @@ export function SelectSongsScreen({
             className="w-full flex-row items-center justify-center gap-gutter-xs min-h-[48px] px-gutter-lg rounded-full bg-surface-container-high"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                ? { backgroundColor: colors.surfaceContainerHighest }
                 : undefined
             }
           >
             <MaterialSymbol
               name="edit"
               size={18}
-              color={THEME_COLORS.primary}
+              color={colors.primary}
             />
             <Text
               numberOfLines={1}

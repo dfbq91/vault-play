@@ -4,13 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialSymbol } from "../components/MaterialSymbol";
 import { VaultPlayLogo } from "../components/VaultPlayLogo";
 import { useLibraryActions } from "../state/LibraryContext";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 
 /**
  * Music access permission screen (SPEC.md lines 153-164 & Stitch Permission Light).
  */
 export function PermissionScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { requestMusicAccess, chooseFolderManually } = useLibraryActions();
   const [busy, setBusy] = useState(false);
 
@@ -73,7 +74,7 @@ export function PermissionScreen(): React.JSX.Element {
             <MaterialSymbol
               name="folder_open"
               size={40}
-              color={THEME_COLORS.primary}
+              color={colors.primary}
               filled
             />
           </View>
@@ -117,7 +118,7 @@ export function PermissionScreen(): React.JSX.Element {
             className="min-h-[52px] px-gutter-xl rounded-full bg-primary items-center justify-center"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.primaryContainer }
+                ? { backgroundColor: colors.primaryContainer }
                 : undefined
             }
           >
@@ -133,7 +134,7 @@ export function PermissionScreen(): React.JSX.Element {
             className="min-h-[52px] px-gutter-xl rounded-full bg-surface-container-high items-center justify-center"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+                ? { backgroundColor: colors.surfaceContainerHighest }
                 : undefined
             }
           >
@@ -161,10 +162,11 @@ function FeatureItem({
   title: string;
   description: string;
 }): React.JSX.Element {
+  const colors = useThemeColors();
   return (
     <View className="flex-row items-start gap-gutter-md">
       <View className="pt-0.5">
-        <MaterialSymbol name={icon} size={22} color={THEME_COLORS.primary} />
+        <MaterialSymbol name={icon} size={22} color={colors.primary} />
       </View>
       <View className="flex-1 gap-gutter-xs">
         <Text className="font-title text-title-md text-on-surface">

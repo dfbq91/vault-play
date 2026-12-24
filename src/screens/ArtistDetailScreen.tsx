@@ -14,6 +14,7 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { useToastActions } from "../state/ToastContext";
 import { getDatabase } from "../storage/database";
 import {
@@ -21,7 +22,6 @@ import {
   getArtistById,
   getSongsByArtist,
 } from "../storage/libraryRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { pluralize } from "../utils/format";
 
@@ -61,6 +61,7 @@ export function ArtistDetailScreen({
     usePlaybackActions();
   const { openSongMenu } = useSongOverlayActions();
   const { showToast } = useToastActions();
+  const colors = useThemeColors();
   const [showAllSongs, setShowAllSongs] = useState(false);
 
   const { artist, artistAlbums, artistSongs } = useMemo(() => {
@@ -232,7 +233,7 @@ export function ArtistDetailScreen({
                   className="w-[144px] p-gutter-sm rounded-md bg-surface-container-lowest gap-gutter-sm"
                   style={({ pressed }) =>
                     pressed
-                      ? { backgroundColor: THEME_COLORS.surfaceContainerLow }
+                      ? { backgroundColor: colors.surfaceContainerLow }
                       : undefined
                   }
                 >
@@ -284,6 +285,7 @@ export function ArtistDetailScreen({
       handlePlayAll,
       handleShuffle,
       navigation,
+      colors.surfaceContainerLow,
     ]
   );
 
@@ -296,7 +298,7 @@ export function ArtistDetailScreen({
           className="mt-gutter-md min-h-[48px] px-gutter-xl rounded-full bg-surface-container-high items-center justify-center"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+              ? { backgroundColor: colors.surfaceContainerHighest }
               : undefined
           }
         >
@@ -305,7 +307,7 @@ export function ArtistDetailScreen({
           </Text>
         </Pressable>
       ) : null,
-    [showAllSongs, artistSongs.length]
+    [showAllSongs, artistSongs.length, colors.surfaceContainerHighest]
   );
 
   return (

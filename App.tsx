@@ -1,7 +1,6 @@
 import "./global.css";
 import React from "react";
 import { useFonts } from "expo-font";
-import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DeleteConfirmDialog } from "./src/components/DeleteConfirmDialog";
@@ -11,6 +10,7 @@ import { RootNavigator } from "./src/navigation/RootNavigator";
 import { LibraryProvider } from "./src/state/LibraryContext";
 import { PlaybackProvider } from "./src/state/PlaybackContext";
 import { SongOverlayProvider } from "./src/state/SongOverlayContext";
+import { ThemeProvider } from "./src/state/ThemeContext";
 import { ToastProvider } from "./src/state/ToastContext";
 import { VAULTPLAY_FONTS } from "./src/theme/fonts";
 
@@ -23,19 +23,20 @@ export default function App(): React.JSX.Element {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <ToastProvider>
-          <PlaybackProvider>
-            <LibraryProvider>
-              <SongOverlayProvider>
-                <RootNavigator />
-                <SongMenuSheet />
-                <DeleteConfirmDialog />
-                <ToastHost />
-              </SongOverlayProvider>
-            </LibraryProvider>
-          </PlaybackProvider>
-        </ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <PlaybackProvider>
+              <LibraryProvider>
+                <SongOverlayProvider>
+                  <RootNavigator />
+                  <SongMenuSheet />
+                  <DeleteConfirmDialog />
+                  <ToastHost />
+                </SongOverlayProvider>
+              </LibraryProvider>
+            </PlaybackProvider>
+          </ToastProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

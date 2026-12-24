@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { MaterialSymbol } from "./MaterialSymbol";
 
 export interface PlayShuffleRowProps {
@@ -17,6 +17,7 @@ export function PlayShuffleRow({
   onShuffle,
   disabled = false,
 }: PlayShuffleRowProps): React.JSX.Element {
+  const colors = useThemeColors();
   return (
     <View className="w-full flex-row gap-gutter-md pt-gutter-xs">
       <Pressable
@@ -28,14 +29,14 @@ export function PlayShuffleRow({
         style={({ pressed }) => [
           disabled ? { opacity: 0.5 } : undefined,
           pressed
-            ? { backgroundColor: THEME_COLORS.primaryContainer }
+            ? { backgroundColor: colors.primaryContainer }
             : undefined,
         ]}
       >
         <MaterialSymbol
           name="play_arrow"
           size={20}
-          color={THEME_COLORS.onPrimary}
+          color={colors.onPrimary}
           filled
         />
         <Text className="font-label text-label-lg text-on-primary">
@@ -52,14 +53,14 @@ export function PlayShuffleRow({
         style={({ pressed }) => [
           disabled ? { opacity: 0.5 } : undefined,
           pressed
-            ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+            ? { backgroundColor: colors.surfaceContainerHighest }
             : undefined,
         ]}
       >
         <MaterialSymbol
           name="shuffle"
           size={20}
-          color={THEME_COLORS.primary}
+          color={colors.primary}
         />
         <Text className="font-label text-label-lg text-on-surface">
           Shuffle

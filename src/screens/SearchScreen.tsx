@@ -33,6 +33,7 @@ import {
   usePlaybackActions,
 } from "../state/PlaybackContext";
 import { useSongOverlayActions } from "../state/SongOverlayContext";
+import { useThemeColors } from "../state/ThemeContext";
 import { getDatabase } from "../storage/database";
 import {
   listRecentSearchesAsync,
@@ -44,7 +45,6 @@ import {
   stripDiacritics,
   type SearchResults,
 } from "../storage/searchRepo";
-import { THEME_COLORS } from "../theme/tokens";
 import type { Album, Artist, Genre, Song } from "../types/domain";
 import { pluralize } from "../utils/format";
 import { buildSuggestedSearchChips } from "../utils/uiHelpers";
@@ -96,6 +96,7 @@ const getSearchItemType = (item: SearchListItem) => item.kind;
  */
 export function SearchScreen({ navigation }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const inputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -414,14 +415,14 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
             className="w-12 h-12 rounded-full items-center justify-center shrink-0"
             style={({ pressed }) =>
               pressed
-                ? { backgroundColor: THEME_COLORS.surfaceContainer }
+                ? { backgroundColor: colors.surfaceContainer }
                 : undefined
             }
           >
             <MaterialSymbol
               name="arrow_back"
               size={24}
-              color={THEME_COLORS.onSurface}
+              color={colors.onSurface}
             />
           </Pressable>
 
@@ -429,7 +430,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="search"
               size={20}
-              color={THEME_COLORS.onSurfaceVariant}
+              color={colors.onSurfaceVariant}
             />
             <TextInput
               ref={inputRef}
@@ -441,7 +442,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
               }}
               returnKeyType="search"
               placeholder="Songs, albums, artists, and genres"
-              placeholderTextColor={THEME_COLORS.outline}
+              placeholderTextColor={colors.outline}
               className="flex-1 px-gutter-sm py-gutter-sm font-body text-body-lg text-on-surface"
             />
             {query.length > 0 ? (
@@ -454,7 +455,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
                 <MaterialSymbol
                   name="close"
                   size={20}
-                  color={THEME_COLORS.onSurfaceVariant}
+                  color={colors.onSurfaceVariant}
                 />
               </Pressable>
             ) : null}
@@ -496,7 +497,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
                     <MaterialSymbol
                       name="close"
                       size={18}
-                      color={THEME_COLORS.onPrimary}
+                      color={colors.onPrimary}
                     />
                   ) : null}
                 </Pressable>
@@ -513,7 +514,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="search"
               size={30}
-              color={THEME_COLORS.primary}
+              color={colors.primary}
             />
           </View>
           <View className="items-center gap-gutter-xs max-w-[280px]">
@@ -532,7 +533,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
             <MaterialSymbol
               name="music_note"
               size={30}
-              color={THEME_COLORS.onSurfaceVariant}
+              color={colors.onSurfaceVariant}
             />
           </View>
           <View className="items-center gap-gutter-xs max-w-[280px]">

@@ -1,7 +1,7 @@
 import React from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import type { ScanProgressInfo } from "../scanner";
-import { THEME_COLORS } from "../theme/tokens";
+import { useThemeColors } from "../state/ThemeContext";
 import { formatCheckedFolders } from "../utils/format";
 import { MaterialSymbol } from "./MaterialSymbol";
 
@@ -25,6 +25,8 @@ export function EmptyLibraryView({
   onScanAgain,
   onChooseFolder,
 }: EmptyLibraryViewProps): React.JSX.Element {
+  const colors = useThemeColors();
+
   if (isScanning) {
     const ratio =
       scanProgress && scanProgress.total > 0
@@ -34,7 +36,7 @@ export function EmptyLibraryView({
     return (
       <View className="flex-1 px-page-margin py-gutter-xl items-center justify-center gap-gutter-lg">
         <View className="w-20 h-20 rounded-full bg-secondary-container items-center justify-center">
-          <ActivityIndicator size="large" color={THEME_COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
 
         <View className="items-center gap-gutter-sm max-w-[300px]">
@@ -69,7 +71,7 @@ export function EmptyLibraryView({
             <MaterialSymbol
               name="folder_open"
               size={22}
-              color={THEME_COLORS.primary}
+              color={colors.primary}
             />
           </View>
           <View className="flex-1 min-w-0">
@@ -94,7 +96,7 @@ export function EmptyLibraryView({
         <MaterialSymbol
           name="library_music"
           size={36}
-          color={THEME_COLORS.primary}
+          color={colors.primary}
         />
       </View>
 
@@ -114,7 +116,7 @@ export function EmptyLibraryView({
           <MaterialSymbol
             name="folder_open"
             size={22}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
         </View>
         <View className="flex-1 min-w-0">
@@ -139,14 +141,14 @@ export function EmptyLibraryView({
           className="flex-row items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-xl rounded-full bg-primary"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.primaryContainer }
+              ? { backgroundColor: colors.primaryContainer }
               : undefined
           }
         >
           <MaterialSymbol
             name="refresh"
             size={20}
-            color={THEME_COLORS.onPrimary}
+            color={colors.onPrimary}
           />
           <Text className="font-label text-label-lg text-on-primary">
             Scan device again
@@ -159,14 +161,14 @@ export function EmptyLibraryView({
           className="flex-row items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-xl rounded-full bg-surface-container-high"
           style={({ pressed }) =>
             pressed
-              ? { backgroundColor: THEME_COLORS.surfaceContainerHighest }
+              ? { backgroundColor: colors.surfaceContainerHighest }
               : undefined
           }
         >
           <MaterialSymbol
             name="create_new_folder"
             size={20}
-            color={THEME_COLORS.primary}
+            color={colors.primary}
           />
           <Text className="font-label text-label-lg text-on-surface">
             Choose folder

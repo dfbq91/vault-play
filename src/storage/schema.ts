@@ -93,7 +93,7 @@ export function dbWithTransactionAsync(
   return completedSync ? Promise.resolve() : Promise.resolve();
 }
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const CONNECTION_PRAGMAS_SQL = `
 PRAGMA busy_timeout = 5000;
@@ -162,6 +162,11 @@ CREATE TABLE IF NOT EXISTS queue_items (
 CREATE TABLE IF NOT EXISTS recent_searches (
   query TEXT PRIMARY KEY NOT NULL,
   updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_preferences (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
 );
 `;
 
@@ -267,10 +272,11 @@ export function initSchema(db: SqlExecutor): void {
     `);
     db.execSync(V4_INDEXES_AND_FTS_SQL);
     rebuildSongsFts(db);
-  } else {
+  } else if (version < 4) {
     // v3 -> v4: drop redundant prefix indexes, add genre/folder covering indexes & recent_searches table
     db.execSync(V4_INDEXES_AND_FTS_SQL);
   }
+  // v4 -> v5: app_preferences table is already ensured by BASE_SCHEMA_SQL above
 
   db.execSync(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
 }
