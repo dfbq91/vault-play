@@ -51,6 +51,7 @@ export interface PlaybackService {
   removeUpNextItem(queueItemId: string): Promise<void>;
   clearUpNext(): Promise<void>;
   handleSongDeleted(songId: string): Promise<void>;
+  handleSongsMetadataUpdated(updatedSongs: Song[]): Promise<void>;
   restorePersistedState(options?: { force?: boolean }): Promise<boolean>;
   flushPendingPersistence(): Promise<void>;
   getSnapshot(): PlaybackSnapshot;

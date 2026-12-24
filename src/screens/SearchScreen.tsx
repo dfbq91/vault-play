@@ -297,6 +297,17 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
     [queueSongWithFeedback]
   );
 
+  const handleLongPressSong = useCallback(
+    (song: Song) => {
+      Keyboard.dismiss();
+      navigation.navigate("SelectSongs", {
+        initialSongId: song.id,
+        songIds: results.songs.map((s) => s.id),
+      });
+    },
+    [navigation, results.songs]
+  );
+
   const handleOpenAlbum = useCallback(
     (albumId: string) => {
       recordRecent(debouncedQuery || latestQueryRef.current);
@@ -344,6 +355,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
               index={item.songIndex}
               isActive={item.song.id === currentSongId}
               onPress={handlePlaySong}
+              onLongPress={handleLongPressSong}
               onSwipeQueue={handleSwipeQueue}
               onOpenMenu={openSongMenu}
             />
@@ -372,6 +384,7 @@ export function SearchScreen({ navigation }: Props): React.JSX.Element {
     [
       currentSongId,
       handlePlaySong,
+      handleLongPressSong,
       handleSwipeQueue,
       openSongMenu,
       handleOpenAlbum,

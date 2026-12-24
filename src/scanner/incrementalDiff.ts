@@ -45,8 +45,12 @@ export function computeIncrementalDiff(
   scope: ScannedSourceScope
 ): IncrementalDiffResult {
   const existingById = new Map<string, IndexedSongSnapshot>();
+  const existingByUri = new Map<string, IndexedSongSnapshot>();
   for (const snap of existingSnapshots) {
     existingById.set(snap.id, snap);
+    if (!existingByUri.has(snap.uri)) {
+      existingByUri.set(snap.uri, snap);
+    }
   }
 
   const seenIds = new Set<string>();
@@ -55,9 +59,14 @@ export function computeIncrementalDiff(
   let addedCount = 0;
   let updatedCount = 0;
 
-  for (const item of inventory) {
+  for (const rawItem of inventory) {
+    const existing =
+      existingById.get(rawItem.id) ?? existingByUri.get(rawItem.uri);
+    const item =
+      existing && existing.id !== rawItem.id
+        ? { ...rawItem, id: existing.id }
+        : rawItem;
     seenIds.add(item.id);
-    const existing = existingById.get(item.id);
 
     if (
       existing &&

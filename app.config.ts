@@ -4,6 +4,7 @@ const config: ExpoConfig = {
   name: "VaultPlay",
   slug: "vault-play",
   version: "0.1.0",
+  icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "light",
   backgroundColor: "#F8F9FF",
@@ -17,6 +18,8 @@ const config: ExpoConfig = {
       "android.permission.READ_MEDIA_VIDEO",
     ],
     adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon-foreground.png",
+      monochromeImage: "./assets/adaptive-icon-monochrome.png",
       backgroundColor: "#00685F",
     },
   },
@@ -32,7 +35,7 @@ const config: ExpoConfig = {
           enableShrinkResourcesInReleaseBuilds: true,
           networkInspector: false,
           extraProguardRules:
-            "-keep class com.vaultplay.media.** { *; }\n-keep class com.audiobrowser.** { *; }\n",
+            "-keep class com.vaultplay.media.** { *; }\n-keep class com.audiobrowser.** { *; }\n-keep class org.jaudiotagger.** { *; }\n-dontwarn java.awt.**\n-dontwarn javax.imageio.**\n-dontwarn javax.swing.**\n",
         },
       },
     ],

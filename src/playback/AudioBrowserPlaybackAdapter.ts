@@ -33,6 +33,7 @@ import {
   skipToNext,
   skipToPrevious,
   togglePlayback,
+  updateNowPlaying,
   type Track,
 } from "react-native-audio-browser";
 import type { SqlExecutor } from "../storage/database";
@@ -820,6 +821,106 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     this.syncFromNative(true);
   }
 
+  async handleSongsMetadataUpdated(updatedSongs: Song[]): Promise<void> {
+    if (updatedSongs.length === 0) {
+      return;
+    }
+
+    const updatedById = new Map<string, Song>();
+    for (const song of updatedSongs) {
+      this.songCache.set(song.id, song);
+      updatedById.set(song.id, song);
+    }
+
+    const prevCurrent = this.snapshot.currentSong;
+    const updatedCurrent = prevCurrent
+      ? updatedById.get(prevCurrent.id) ?? null
+      : null;
+
+    if (this.initialized) {
+      const queue = getQueue();
+      const activeIndex = getActiveTrackIndex();
+
+      if (
+        updatedCurrent &&
+        prevCurrent &&
+        activeIndex !== undefined &&
+        activeIndex >= 0 &&
+        activeIndex < queue.length
+      ) {
+        const uriOrArtworkChanged =
+          prevCurrent.uri !== updatedCurrent.uri ||
+          prevCurrent.artworkUri !== updatedCurrent.artworkUri;
+
+        if (uriOrArtworkChanged) {
+          const progress = getProgress();
+          const wasPlaying = getPlayingState().playing;
+          const refreshedTracks = queue.map((track, idx) => {
+            const id = extractSongIdFromTrack(track);
+            const updated = id ? updatedById.get(id) : undefined;
+            if (!updated) {
+              return track;
+            }
+            const item = extractQueueItemFromTrack(track, idx);
+            return songToQueueTrack(
+              updated,
+              item?.queueItemId ?? `ctx:${updated.id}:${idx}`
+            );
+          });
+
+          this.withQueueMutation(() => {
+            setShuffle(false);
+            setQueue(refreshedTracks, activeIndex, Math.max(0, progress.position));
+            if (wasPlaying) {
+              play();
+            } else {
+              pause();
+            }
+          });
+        } else {
+          try {
+            updateNowPlaying?.({
+              title: updatedCurrent.title,
+              artist: updatedCurrent.artist,
+              album: updatedCurrent.album,
+            });
+          } catch {
+            // Safe fallback if native notification update is unavailable
+          }
+          const hasUpcomingUpdate =
+            this.snapshot.upNext.some((item) => updatedById.has(item.songId)) ||
+            this.contextUpNext.some((item) => updatedById.has(item.songId));
+          if (hasUpcomingUpdate) {
+            if (this.snapshot.upNext.length > 0) {
+              this.replaceNativeUpcomingTracks(this.snapshot.upNext, false);
+            } else if (this.contextUpNext.length > 0) {
+              this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+            }
+          }
+        }
+      } else {
+        const hasUpcomingUpdate =
+          this.snapshot.upNext.some((item) => updatedById.has(item.songId)) ||
+          this.contextUpNext.some((item) => updatedById.has(item.songId));
+        if (hasUpcomingUpdate && activeIndex !== undefined && activeIndex >= 0) {
+          if (this.snapshot.upNext.length > 0) {
+            this.replaceNativeUpcomingTracks(this.snapshot.upNext, false);
+          } else if (this.contextUpNext.length > 0) {
+            this.replaceNativeUpcomingTracks(this.contextUpNext, true);
+          }
+        }
+      }
+    }
+
+    if (updatedCurrent) {
+      this.snapshot = {
+        ...this.snapshot,
+        currentSong: updatedCurrent,
+      };
+      this.emit();
+    }
+  }
+
   async restorePersistedState(options?: { force?: boolean }): Promise<boolean> {
     await this.setup();
     if (!options?.force && getQueue().length > 0) {
@@ -1223,6 +1324,10 @@ export class AudioBrowserPlaybackAdapter implements PlaybackService {
     const prev = this.snapshot;
     const changed =
       prev.currentSong?.id !== currentSong?.id ||
+      prev.currentSong?.title !== currentSong?.title ||
+      prev.currentSong?.artist !== currentSong?.artist ||
+      prev.currentSong?.album !== currentSong?.album ||
+      prev.currentSong?.artworkUri !== currentSong?.artworkUri ||
       prev.currentIndex !== (activeIndex ?? null) ||
       queueChanged ||
       prev.isPlaying !== playingState.playing ||

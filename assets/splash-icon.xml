@@ -4,16 +4,30 @@
     android:height="288dp"
     android:viewportWidth="288"
     android:viewportHeight="288">
-    <!-- Outer primary teal disc centered within Android 12+ 160dp splash safe zone -->
+    <!-- Primary teal medallion centered within Android 12+ 160dp circular splash safe zone -->
     <path
         android:fillColor="#00685F"
-        android:pathData="M144,88 A56,56 0 1,0 144,200 A56,56 0 1,0 144,88 Z" />
-    <!-- Subtle secondary-container inner ring -->
+        android:pathData="M144,72 A72,72 0 1,0 144,216 A72,72 0 1,0 144,72 Z" />
+    <!-- Precision vault dial notches -->
     <path
-        android:fillColor="#C2EBE3"
-        android:pathData="M144,122 A22,22 0 1,0 144,166 A22,22 0 1,0 144,122 Z" />
-    <!-- Center surface spindle -->
+        android:pathData="M189.76,144 L182.22,144 M176.357,176.357 L171.026,171.026 M144,189.76 L144,182.22 M111.643,176.357 L116.974,171.026 M98.24,144 L105.78,144 M111.643,111.643 L116.974,116.974 M144,98.24 L144,105.78 M176.357,111.643 L171.026,116.974"
+        android:strokeColor="#C2EBE3"
+        android:strokeWidth="3.536"
+        android:strokeLineCap="round" />
+    <!-- Segmented vault dial outer ring -->
     <path
-        android:fillColor="#F8F9FF"
-        android:pathData="M144,136 A8,8 0 1,0 144,152 A8,8 0 1,0 144,136 Z" />
+        android:pathData="M192.4,146.96 A48.49,48.49 0 0,1 146.96,192.4 M141.04,192.4 A48.49,48.49 0 0,1 95.6,146.96 M95.6,141.04 A48.49,48.49 0 0,1 141.04,95.6 M146.96,95.6 A48.49,48.49 0 0,1 192.4,141.04"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7.02"
+        android:strokeLineCap="butt" />
+    <!-- Symmetric vinyl groove arcs -->
+    <path
+        android:pathData="M113.079,142.92 A30.94,30.94 0 0,1 163.888,120.299 M174.921,145.08 A30.94,30.94 0 0,1 124.112,167.701 M120.354,143.174 A23.66,23.66 0 0,1 159.208,125.875 M167.646,144.826 A23.66,23.66 0 0,1 128.792,162.125"
+        android:strokeColor="#C2EBE3"
+        android:strokeWidth="3.224"
+        android:strokeLineCap="round" />
+    <!-- Central rounded Play triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M154.556,142.289 Q157.52,144 154.556,145.711 L139.034,154.673 Q136.07,156.384 136.07,152.962 L136.07,135.038 Q136.07,131.616 139.034,133.327 Z" />
 </vector>

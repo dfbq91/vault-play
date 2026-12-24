@@ -3,6 +3,7 @@ import path from "path";
 import { resolveAccessGateState } from "../src/navigation/startupRouting";
 import { MATERIAL_SYMBOL_PATHS } from "../src/theme/materialSymbolsPaths";
 import {
+  extractFileNameWithoutExtension,
   formatAlbumsOnDevice,
   formatArtistsOnDevice,
   formatArtistSummary,
@@ -98,6 +99,27 @@ describe("Milestone 3A + 3B UI guardrails, formatters, icons, and interaction he
     expect(
       formatCheckedFolders(["/Music", "/Downloads", "/Music", "/SD/Jazz"])
     ).toBe("/Music · /Downloads · /SD/Jazz");
+  });
+
+  it("extracts song filename without extension for Songs tab bold display", () => {
+    expect(
+      extractFileNameWithoutExtension(
+        "/Music/Salsa/Pedro Navaja - Willie Colón.mp3",
+        "Pedro Navaja"
+      )
+    ).toBe("Pedro Navaja - Willie Colón");
+    expect(
+      extractFileNameWithoutExtension(
+        "C:\\Music\\Mr. Tambourine Man - Bob Dylan.flac",
+        "Mr. Tambourine Man"
+      )
+    ).toBe("Mr. Tambourine Man - Bob Dylan");
+    expect(
+      extractFileNameWithoutExtension("/Music/NoExt - Artist", "NoExt")
+    ).toBe("NoExt - Artist");
+    expect(extractFileNameWithoutExtension("", "Fallback Title")).toBe(
+      "Fallback Title"
+    );
   });
 
   it("builds non-year Search chips excluding Unknown defaults, duplicates, and year strings", () => {
@@ -234,7 +256,49 @@ describe("Milestone 3A + 3B UI guardrails, formatters, icons, and interaction he
       path.join(screenDir, "QueueScreen.tsx"),
       "utf8"
     );
+    const selectSongsSource = fs.readFileSync(
+      path.join(screenDir, "SelectSongsScreen.tsx"),
+      "utf8"
+    );
+    const autoUpdateSource = fs.readFileSync(
+      path.join(screenDir, "AutoUpdateMetadataScreen.tsx"),
+      "utf8"
+    );
+    const editManualSource = fs.readFileSync(
+      path.join(screenDir, "EditMetadataManuallyScreen.tsx"),
+      "utf8"
+    );
+    const warningCardSource = fs.readFileSync(
+      path.join(compDir, "MetadataWarningCard.tsx"),
+      "utf8"
+    );
     expect(nowPlayingSource).not.toContain("<MiniPlayer");
     expect(queueSource).not.toContain("<MiniPlayer");
+    expect(selectSongsSource).not.toContain("<MiniPlayer");
+    expect(autoUpdateSource).not.toContain("<MiniPlayer");
+    expect(editManualSource).not.toContain("<MiniPlayer");
+
+    // FR-8 strict rules: terracotta warning notice (tertiary tint, not red error),
+    // zero MusicBrainz UI text, Song name N=1 guard, and Genre instead of Year
+    expect(warningCardSource).toContain("THEME_COLORS.tertiary");
+    expect(warningCardSource).not.toContain("bg-error-container");
+    expect(warningCardSource).toContain(
+      "Existing names, tags, and covers will be replaced"
+    );
+    expect(autoUpdateSource).toContain("<MetadataWarningCard");
+    expect(editManualSource).toContain("<MetadataWarningCard");
+    expect(selectSongsSource).toContain("Auto-update metadata (");
+    expect(autoUpdateSource).toContain("Confirm auto-update ");
+    expect(autoUpdateSource).toContain("What will happen");
+    expect(autoUpdateSource).toContain("Song Name - Artist.ext");
+    expect(autoUpdateSource).not.toContain("<RenameFormatCard");
+    expect(editManualSource).toContain("Confirm & save");
+    expect(editManualSource).not.toContain("<RenameFormatCard");
+    expect(autoUpdateSource).not.toMatch(/MusicBrainz/i);
+    expect(editManualSource).not.toMatch(/MusicBrainz/i);
+    expect(editManualSource).toContain(
+      "Song name can only be edited one song at a time"
+    );
+    expect(editManualSource).not.toMatch(/>\s*Year\s*</i);
   });
 });

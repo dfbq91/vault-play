@@ -42,6 +42,7 @@ import type { SongSortOrder } from "../storage/libraryRepo";
 import { THEME_COLORS } from "../theme/tokens";
 import type { Album, Artist, Folder, Genre, Song } from "../types/domain";
 import {
+  extractFileNameWithoutExtension,
   formatAlbumsOnDevice,
   formatArtistsOnDevice,
   formatFoldersOnDevice,
@@ -214,6 +215,15 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
     [queueSongWithFeedback]
   );
 
+  const handleLongPressSong = useCallback(
+    (song: Song) => {
+      navigation.navigate("SelectSongs", {
+        initialSongId: song.id,
+      });
+    },
+    [navigation]
+  );
+
   const handleOpenAlbum = useCallback(
     (albumId: string) => {
       navigation.navigate("AlbumDetail", { albumId });
@@ -288,13 +298,22 @@ export function LibraryScreen({ navigation }: Props): React.JSX.Element {
       <SongRow
         song={item}
         index={index}
+        title={extractFileNameWithoutExtension(item.filePath, item.title)}
+        subtitle={item.artist}
         isActive={item.id === currentSongId}
         onPress={handlePlaySong}
+        onLongPress={handleLongPressSong}
         onSwipeQueue={handleSwipeQueue}
         onOpenMenu={openSongMenu}
       />
     ),
-    [currentSongId, handlePlaySong, handleSwipeQueue, openSongMenu]
+    [
+      currentSongId,
+      handlePlaySong,
+      handleLongPressSong,
+      handleSwipeQueue,
+      openSongMenu,
+    ]
   );
 
   const renderAlbumItem = useCallback(

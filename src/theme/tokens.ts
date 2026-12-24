@@ -18,6 +18,10 @@ export interface VaultPlayColorTokens {
   onError: string;
   errorContainer: string;
   onErrorContainer: string;
+  warning: string;
+  warningContainer: string;
+  onWarningContainer: string;
+  warningBorder: string;
   surface: string;
   background: string;
   surfaceContainerLowest: string;
@@ -50,6 +54,10 @@ export const LIGHT_COLORS: VaultPlayColorTokens = {
   onError: "#FFFFFF",
   errorContainer: "#FFDAD6",
   onErrorContainer: "#93000A",
+  warning: "#C25E00",
+  warningContainer: "#FFF0D6",
+  onWarningContainer: "#6B2E00",
+  warningBorder: "#F0B469",
   surface: "#F8F9FF",
   background: "#F8F9FF",
   surfaceContainerLowest: "#FFFFFF",

@@ -51,6 +51,9 @@ function hasNonProgressChange(
   return (
     prev.currentSong?.id !== next.currentSong?.id ||
     prev.currentSong?.title !== next.currentSong?.title ||
+    prev.currentSong?.artist !== next.currentSong?.artist ||
+    prev.currentSong?.album !== next.currentSong?.album ||
+    prev.currentSong?.uri !== next.currentSong?.uri ||
     prev.currentSong?.artworkUri !== next.currentSong?.artworkUri ||
     prev.currentIndex !== next.currentIndex ||
     prev.upNext !== next.upNext ||

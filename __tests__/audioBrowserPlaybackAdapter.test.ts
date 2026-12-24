@@ -124,6 +124,7 @@ jest.mock("react-native-audio-browser", () => ({
     mockState.playing = !mockState.playing;
     mockState.playbackState = mockState.playing ? "playing" : "paused";
   }),
+  updateNowPlaying: jest.fn(),
   seekTo: jest.fn((sec: number) => {
     mockState.position = sec;
   }),
@@ -317,6 +318,41 @@ describe("AudioBrowserPlaybackAdapter separate manual queue", () => {
     // Next song is s2 from the tab
     await adapter.skipToNext();
     expect(adapter.getSnapshot().currentSong?.id).toBe("s2");
+
+    await adapter.flushPendingPersistence();
+    db.close();
+  });
+
+  it("refreshes active Now Playing metadata immediately when FR-8 updates the playing song", async () => {
+    const db = createRealSqliteDb();
+    const adapter = new AudioBrowserPlaybackAdapter(db);
+
+    const original = makeSong("s1", "01_pedro_navaja");
+    await adapter.playContext([original], 0, {
+      type: "library",
+      label: "Library",
+    });
+    expect(adapter.getSnapshot().currentSong?.title).toBe("01_pedro_navaja");
+
+    const updated: Song = {
+      ...original,
+      title: "Pedro Navaja",
+      artist: "Rubén Blades",
+      album: "Siembra",
+      artworkUri: "file:///cache/vaultplay-artwork/siembra.jpg",
+    };
+
+    await adapter.handleSongsMetadataUpdated([updated]);
+
+    expect(adapter.getSnapshot().currentSong?.title).toBe("Pedro Navaja");
+    expect(adapter.getSnapshot().currentSong?.artist).toBe("Rubén Blades");
+    expect(adapter.getSnapshot().currentSong?.artworkUri).toBe(
+      "file:///cache/vaultplay-artwork/siembra.jpg"
+    );
+    expect(mockState.queue[0]?.title).toBe("Pedro Navaja");
+    expect(mockState.queue[0]?.artwork).toBe(
+      "file:///cache/vaultplay-artwork/siembra.jpg"
+    );
 
     await adapter.flushPendingPersistence();
     db.close();

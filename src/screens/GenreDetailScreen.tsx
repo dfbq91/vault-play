@@ -97,6 +97,16 @@ export function GenreDetailScreen({
     [queueSongWithFeedback]
   );
 
+  const handleLongPressSong = useCallback(
+    (song: Song) => {
+      navigation.navigate("SelectSongs", {
+        initialSongId: song.id,
+        songIds: genreSongs.map((s) => s.id),
+      });
+    },
+    [navigation, genreSongs]
+  );
+
   const handleOpenNowPlaying = useCallback(() => {
     navigation.navigate("NowPlaying");
   }, [navigation]);
@@ -109,11 +119,18 @@ export function GenreDetailScreen({
         subtitle={item.artist}
         isActive={item.id === currentSongId}
         onPress={handlePlaySong}
+        onLongPress={handleLongPressSong}
         onSwipeQueue={handleSwipeQueue}
         onOpenMenu={openSongMenu}
       />
     ),
-    [currentSongId, handlePlaySong, handleSwipeQueue, openSongMenu]
+    [
+      currentSongId,
+      handlePlaySong,
+      handleLongPressSong,
+      handleSwipeQueue,
+      openSongMenu,
+    ]
   );
 
   const listHeader = useMemo(

@@ -94,6 +94,8 @@ function withVaultPlayAndroid(config) {
     ensurePermission("android.permission.READ_EXTERNAL_STORAGE", {
       "android:maxSdkVersion": "32",
     });
+    ensurePermission("android.permission.INTERNET");
+    ensurePermission("android.permission.ACCESS_NETWORK_STATE");
 
     return modConfig;
   });

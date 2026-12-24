@@ -83,3 +83,45 @@ export interface PlaybackState {
   repeatMode: RepeatMode;
   sourceContext: SourceContext;
 }
+
+export interface ManualMetadataOverride {
+  title?: string;
+  artist?: string;
+  album?: string;
+  genre?: string;
+  coverArtLocalUri?: string;
+}
+
+export interface MetadataCandidate {
+  recordingMbid: string;
+  artistMbid?: string;
+  releaseMbid?: string;
+  releaseGroupMbid?: string;
+  title: string;
+  artist: string;
+  album?: string;
+  genre?: string;
+  trackNumber?: number;
+  coverArtUrl?: string;
+  fallbackCoverArtUrls?: string[];
+  confidence: number;
+}
+
+export interface BatchMetadataProgress {
+  total: number;
+  processed: number;
+  updated: number;
+  unmatched: number;
+  failed: number;
+  currentSongTitle?: string;
+  cancelled: boolean;
+}
+
+export interface BatchMetadataResult {
+  updatedSongIds: string[];
+  unmatchedSongIds: string[];
+  failedItems: Array<{ songId: string; reason: string }>;
+  cancelled: boolean;
+  offline?: boolean;
+  permissionDenied?: boolean;
+}

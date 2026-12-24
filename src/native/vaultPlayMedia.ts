@@ -69,6 +69,37 @@ export interface NativeDeleteResult {
   error?: string | null;
 }
 
+export interface NativeWriteAccessResult {
+  granted: boolean;
+  cancelled: boolean;
+  error?: string | null;
+}
+
+export interface NativeWriteMetadataRequest {
+  uri: string;
+  sourceType: "mediastore" | "saf";
+  currentFileName: string;
+  targetFileName: string;
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  trackNumber?: number | null;
+  coverArtBase64?: string | null;
+  coverArtMimeType?: string | null;
+  coverArtLocalUri?: string | null;
+}
+
+export interface NativeWriteMetadataResult {
+  ok: boolean;
+  error?: string | null;
+  uri: string;
+  displayName: string;
+  fileSizeBytes: number;
+  modifiedAtMs: number;
+  artworkUri?: string | null;
+}
+
 export interface VaultPlayMediaBridge {
   scanMediaStoreInventory(): Promise<NativeMediaStoreEntry[]>;
   scanSafTreeInventory(treeUri: string): Promise<NativeSafTreeScanResult>;
@@ -80,6 +111,14 @@ export interface VaultPlayMediaBridge {
   deleteMediaStoreAudio(uri: string): Promise<NativeDeleteResult>;
   deleteSafAudio(uri: string): Promise<NativeDeleteResult>;
   openAppSettings(): Promise<void>;
+  isNetworkConnected(): Promise<boolean>;
+  pickCoverImage(): Promise<string | null>;
+  requestMediaStoreWriteAccess(
+    uris: string[]
+  ): Promise<NativeWriteAccessResult>;
+  writeAudioMetadataAndRename(
+    request: NativeWriteMetadataRequest
+  ): Promise<NativeWriteMetadataResult>;
 }
 
 let cachedNativeModule: VaultPlayMediaBridge | null = null;

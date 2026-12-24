@@ -5,6 +5,8 @@ import { DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AlbumDetailScreen } from "../screens/AlbumDetailScreen";
 import { ArtistDetailScreen } from "../screens/ArtistDetailScreen";
+import { AutoUpdateMetadataScreen } from "../screens/AutoUpdateMetadataScreen";
+import { EditMetadataManuallyScreen } from "../screens/EditMetadataManuallyScreen";
 import { FolderDetailScreen } from "../screens/FolderDetailScreen";
 import { GenreDetailScreen } from "../screens/GenreDetailScreen";
 import { LibraryScreen } from "../screens/LibraryScreen";
@@ -13,6 +15,7 @@ import { PermissionDeniedScreen } from "../screens/PermissionDeniedScreen";
 import { PermissionScreen } from "../screens/PermissionScreen";
 import { QueueScreen } from "../screens/QueueScreen";
 import { SearchScreen } from "../screens/SearchScreen";
+import { SelectSongsScreen } from "../screens/SelectSongsScreen";
 import { useLibraryAccess } from "../state/LibraryContext";
 import { THEME_COLORS } from "../theme/tokens";
 import type { RootStackParamList } from "./types";
@@ -106,6 +109,21 @@ export function RootNavigator(): React.JSX.Element {
                   presentation: "modal",
                   animation: "slide_from_bottom",
                 }}
+              />
+              <Stack.Screen
+                name="SelectSongs"
+                component={SelectSongsScreen}
+                options={{
+                  animation: "fade",
+                }}
+              />
+              <Stack.Screen
+                name="AutoUpdateMetadata"
+                component={AutoUpdateMetadataScreen}
+              />
+              <Stack.Screen
+                name="EditMetadataManually"
+                component={EditMetadataManuallyScreen}
               />
             </>
           )}

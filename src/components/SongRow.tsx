@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { THEME_COLORS } from "../theme/tokens";
 import type { Song } from "../types/domain";
 import { formatDuration } from "../utils/format";
@@ -14,6 +15,7 @@ export const SONG_ROW_STRIDE = SONG_ROW_HEIGHT + SONG_ROW_GAP;
 export interface SongRowProps {
   song: Song;
   index?: number;
+  title?: string;
   subtitle?: string;
   /**
    * When set to "trackNumber", replaces the leading thumbnail with a tabular
@@ -24,6 +26,7 @@ export interface SongRowProps {
   /** Adds `SONG_ROW_GAP` bottom margin for FlashList recycling layouts. */
   withBottomGap?: boolean;
   onPress: (song: Song, index?: number) => void;
+  onLongPress?: (song: Song) => void;
   onSwipeQueue: (song: Song) => void;
   onOpenMenu: (song: Song) => void;
 }
@@ -131,17 +134,25 @@ const MENU_RIPPLE = {
 export const SongRow = React.memo(function SongRow({
   song,
   index,
+  title,
   subtitle,
   leadingMode = "artwork",
   isActive,
   withBottomGap = true,
   onPress,
+  onLongPress,
   onSwipeQueue,
   onOpenMenu,
 }: SongRowProps): React.JSX.Element {
   const handlePress = useCallback(() => {
     onPress(song, index);
   }, [onPress, song, index]);
+
+  const handleLongPress = useCallback(() => {
+    if (!onLongPress) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onLongPress(song);
+  }, [onLongPress, song]);
 
   const handleOpenMenu = useCallback(() => {
     onOpenMenu(song);
@@ -150,6 +161,9 @@ export const SongRow = React.memo(function SongRow({
   const handleSwipeCommit = useCallback(() => {
     onSwipeQueue(song);
   }, [onSwipeQueue, song]);
+
+  const displayTitle = title ?? song.title;
+  const displaySubtitle = subtitle ?? song.artist;
 
   const sequenceLabel =
     song.trackNumber !== undefined && song.trackNumber > 0
@@ -170,9 +184,11 @@ export const SongRow = React.memo(function SongRow({
     >
       <Pressable
         onPress={handlePress}
+        onLongPress={onLongPress ? handleLongPress : undefined}
+        delayLongPress={320}
         android_ripple={ROW_RIPPLE}
         accessibilityRole="button"
-        accessibilityLabel={`Play ${song.title} by ${song.artist}`}
+        accessibilityLabel={`Play ${displayTitle} by ${song.artist}`}
         style={isActive ? styles.rowPressableActive : styles.rowPressable}
       >
         {leadingMode === "trackNumber" ? (
@@ -190,10 +206,10 @@ export const SongRow = React.memo(function SongRow({
             numberOfLines={1}
             style={isActive ? styles.titleTextActive : styles.titleText}
           >
-            {song.title}
+            {displayTitle}
           </Text>
           <Text numberOfLines={1} style={styles.subtitleText}>
-            {subtitle ?? song.artist}
+            {displaySubtitle}
           </Text>
         </View>
 
@@ -205,7 +221,7 @@ export const SongRow = React.memo(function SongRow({
           onPress={handleOpenMenu}
           android_ripple={MENU_RIPPLE}
           accessibilityRole="button"
-          accessibilityLabel={`Options for ${song.title}`}
+          accessibilityLabel={`Options for ${displayTitle}`}
           hitSlop={4}
           style={styles.menuButton}
         >

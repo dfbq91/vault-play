@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openAppPermissionSettings } from "../actions";
 import { MaterialSymbol } from "../components/MaterialSymbol";
+import { VaultPlayLogo } from "../components/VaultPlayLogo";
 import { useLibraryActions } from "../state/LibraryContext";
 import { useToastActions } from "../state/ToastContext";
 import { THEME_COLORS } from "../theme/tokens";
@@ -44,14 +45,7 @@ export function PermissionDeniedScreen(): React.JSX.Element {
         {/* Top bar */}
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-gutter-sm">
-            <View className="w-10 h-10 rounded-md bg-primary items-center justify-center">
-              <MaterialSymbol
-                name="album"
-                size={22}
-                color={THEME_COLORS.onPrimary}
-                filled
-              />
-            </View>
+            <VaultPlayLogo size={40} />
             <Text className="font-headline text-headline-md text-on-surface">
               VaultPlay
             </Text>

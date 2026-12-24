@@ -4,11 +4,11 @@
 
 **VaultPlay** is an offline, local-only music player for Android, built for people who keep their own audio files on their device. It supports **Android 11 (API 30)** and later (`minSdk = 30`, `compileSdk = 36`, `targetSdk = 36` / Android 16).
 
-- **Offline and private:** No accounts, streaming, cloud sync, or telemetry. Release builds require no network/analytics SDKs.
+- **Offline-first and private:** No accounts, streaming, cloud sync, or telemetry. Local playback works completely offline; **online metadata lookup is strictly user-initiated** (batch-fetching song metadata and cover art from the MusicBrainz API + Cover Art Archive directly from the frontend, with optional manual editing; no background or automatic network calls).
 - **Organized by tags and folders:** Songs are grouped by artist, album, and genre, and the device's folder structure is kept.
 - **One-handed use:** Interactive touch targets of at least **48 dp** everywhere.
 - **Strict wording:** Use `Songs`, `Albums`, `Artists`, `Genres`, `Folders`, and `Queue`. Never use `"Tracks"`, `"Playlists"`, `"For You"`, `"Discover"`, or `"Radio"` in user-facing copy.
-- **Out of scope:** AI features, metadata completion or editing, year-based views or filters, iOS and CarPlay, equalizer, playlists, lyrics, watch apps, Android Automotive OS. *(Phone-projected **Android Auto** is in scope via FR-7.)*
+- **Out of scope:** AI/LLM features, year-based views or filters, iOS and CarPlay, equalizer, playlists, lyrics, watch apps, Android Automotive OS. *(Phone-projected **Android Auto** is in scope via FR-7; user-initiated MusicBrainz metadata completion, manual editing, and file renaming are in scope via FR-8.)*
 - **Initial theme scope (v1):** **Light variant (`Daylight & Teal`) only.** Dark variant (`Midnight & Teal`) and system/manual theme override are deferred to a follow-up phase, while all UI styling uses semantic theme tokens so Dark mode can be enabled later without screen refactors.
 - **Design reference & precedence:** Stitch project **`VaultPlay - Offline Music Player App`** (`projects/4786429181605472862`, Light screens) and future exported reference files (`DESIGN.md`, `tailwind.config.js`, `components/*.html`, `screens/*/*.html`). **Where Stitch or design reference files conflict with this spec, this spec wins.** (See [Section 8](#8-stitch-alignment-status) for Stitch sync status.)
 
@@ -92,6 +92,30 @@
 
 - **Browse tree:** Exposes `Artists`, `Albums`, `Genres`, and `Folders` as Android Auto's 4 root browse tabs (intentionally omitting flat `Songs` and a separate `Queue` tab; the active queue remains accessible through Android Auto's native Now Playing queue view), and controls playback.
 - **App-closed support:** Works when the phone app is closed (cold-started via `MediaLibraryService`), using Android Auto's platform car screens, including while offline (`androidControllerOfflineError: false`).
+
+### FR-8 Batch Metadata Update & File Renaming (Frontend-Only)
+
+- **Multi-select entry:** Long-pressing any song row in Library, Detail, or Search fires light haptic feedback and enters multi-select mode (`Select Songs for Metadata`) with that song selected. Tapping any row in multi-select mode toggles its selection.
+- **Selection controls:** Header displays `"{N} selected"` and `"{total} songs on device"` alongside a `"Select all"` / `"Clear"` toggle button (e.g., selecting 10 of 100 songs, or all 100 songs). Whenever `N >= 1` songs are selected, the bottom contextual action bar displays **`Get metadata ({N})`** and **`Edit manually`**. Exiting via `close` or system Back clears the selection.
+- **Mandatory overwrite warning:** Before any fetch or file modification runs, `Update Metadata & File Names` MUST display a prominent `error-container` warning explicitly advising the user that the operation updates the `{N}` selected songs with new metadata, song name, and cover art, **removing and replacing** their previous file names, tags, and embedded covers.
+- **Frontend-only MusicBrainz + Cover Art Archive lookup:**
+  - All network requests execute directly from the frontend (no custom backend server) and **only** after the user taps `Fetch & update {N} songs`.
+  - **Offline guard:** If the device is offline when starting a MusicBrainz fetch, abort cleanly with an error toast (`"No internet connection. Connect to fetch metadata."`) without modifying any files.
+  - **Query normalization:** Build lookup queries from existing non-default tags (`title`, `artist`, `album`) or regex-cleaned filenames (stripping leading track numbers like `1_` / `01 - `, extensions, underscores, and noise tokens such as `[320kbps]` / `(Official Audio)`), validating candidate recordings against `durationMs` tolerance when available.
+  - **Rate-limit compliance:** Send a consistent, identifiable `User-Agent` header (`VaultPlay/{version} ({contact})`) and pace frontend MusicBrainz requests sequentially at **≤ 1 request per 1.1 seconds** with exponential backoff on HTTP `429` / `503`.
+  - **Cover art fetch:** When a MusicBrainz release/release-group match is found, fetch front cover artwork from **Cover Art Archive** (e.g., `front-500`), falling back gracefully without failing the song if no cover image is available.
+- **Optional manual overrides:**
+  - **Single song (`N = 1`):** User may optionally override `Song name`, `Artist`, `Album`, `Genre`, and `Cover art` (picking a local image via Android's system photo picker).
+  - **Multiple songs (`N > 1`):** Only batch-safe shared fields (`Artist`, `Album`, `Genre`, and `Cover art`) are editable; `Song name` is hidden/disabled to prevent overwriting distinct titles and causing filename collisions.
+  - Non-empty manual overrides take precedence over fetched MusicBrainz values. Tapping `Edit manually` focuses the `Manual edit` section and also supports saving manual-only edits offline without calling MusicBrainz.
+- **File renaming (`Song Name - Artist.ext`):**
+  - Every updated file is renamed in its existing parent folder to `{sanitizedTitle} - {sanitizedArtist}.{ext}`, preserving its original file extension (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, etc.).
+  - **Sanitization & collision safety:** Strip/replace Android-illegal filename characters (`/ \ : * ? " < > |` and control characters), collapse repeated spaces, and trim trailing dots/spaces. If a different file with the exact target name already exists in the same folder, append a numeric suffix (`Song Name - Artist (2).ext`) so no existing file is overwritten.
+- **Execution, unmatched handling & sync:**
+  - Executes immediately upon tapping `Fetch & update {N} songs` (after any required Android `MediaStore.createWriteRequest` OS confirmation), showing live progress (`"Updating {done} of {total}..."`) and a `Cancel` action that stops remaining songs cleanly without corrupting the in-flight file.
+  - **Unmatched songs are skipped unchanged** (retaining their original filename, tags, and cover art).
+  - For each updated song, write tags + embedded cover art to the physical audio file, update local cached artwork (`expo-file-system`), update VaultPlay's SQLite database (`songs`, `songs_fts`, derived albums/artists/genres) preserving `Song.id` where possible, and refresh active playback metadata if the currently playing song was modified.
+  - Show a completion summary toast (e.g., `"Updated 8 of 10 songs · 2 unmatched"` or `"Updated 10 songs"`).
 
 ---
 
@@ -228,6 +252,40 @@ Each has a **Back button** in the header (no extra `search` or `playlist_add` ac
 - Actions: `"Cancel"` or `"Delete file"` (`error` fill).
 - After confirmed physical deletion: toast `"Deleted {filename} from device"`.
 
+### Select Songs for Metadata (Multi-select mode)
+- Entered by long-pressing any song row in Library, Detail, or Search. Replaces the Mini-player with the contextual selection bar while active.
+- **Sticky header** (`border-b outline-variant`):
+  - Left: `close` icon button (`48 dp`, exits selection mode), title `"{N} selected"` (`headline-md`, `tabular-nums`), subtitle `"{total} songs on device"` (`body-md`, `tabular-nums`).
+  - Right: pill toggle button (`48 dp` min height, `surface-container-high`) labeled `"Select all"` (switches to `"Clear"` when all songs in the current list are selected).
+- **Helper hint row:** `touch_app` icon (`primary`) + `"Long-press a song to select · Tap to toggle"`.
+- **Selectable song rows** (`min-h 72 dp`, `surface-container-lowest`, selected border `primary/40`, unselected `outline-variant`):
+  - Leading checkbox (`primary`), `48 dp` cover artwork, `title` (`title-md`), `artist` (`body-md`), and current physical filename (`mono-sm`, e.g., `track_04_final.mp3`). Tapping anywhere on the row toggles selection.
+- **Sticky bottom action bar** (`surface-container`, `border-t outline-variant`, visible whenever `N >= 1`):
+  - Primary pill CTA (`primary`, `48 dp` min height): `auto_fix_high` icon + `"Get metadata ({N})"` → opens `Update Metadata & File Names` in fetch mode.
+  - Secondary pill CTA (`surface-container-high`, `48 dp` min height): `edit` icon (`primary`) + `"Edit manually"` → opens `Update Metadata & File Names` focused on `Manual edit`.
+
+### Update Metadata & File Names
+- No Mini-player shown on this task-flow screen.
+- **Sticky header** (`border-b outline-variant`): `arrow_back` button (`48 dp`, returns to `Select Songs for Metadata`), `"Update metadata"` (`headline-md`), and right `secondary-container` count pill `"{N} songs"` (`label-md`, `tabular-nums`).
+- **Overwrite warning card** (`error-container`, `on-error-container`):
+  - Leading `warning` icon (`24 dp`).
+  - Title: `"Existing names, tags, and covers will be replaced"`.
+  - Body: `"This updates the {N} selected songs with new metadata, song name, and cover art, removing their previous file names, tags, and embedded covers."`
+- **"What will happen" summary card** (`surface-container-lowest`, `outline-variant` border):
+  - Explains that matched songs fetch title, artist, album, genre, and cover art online, rename files in their current folder using `Song Name - Artist.ext` (keeping the original extension), and leave unmatched songs untouched.
+- **Selected songs confirmation card** (`surface-container-lowest`, `outline-variant` border):
+  - Lists the selected songs (artwork, current title, and current physical filename) so the user can double-check which files will be updated (showing up to 5 initially with a `"Show all ({N})"` toggle when `N > 5`).
+- **Manual edit card** (`surface-container-lowest`, `outline-variant` border):
+  - Header row: `"Manual edit"` + `"Optional override"`.
+  - `Song name` text input (`48 dp` min height): **shown/enabled only when `N = 1`**; hidden or disabled with helper note `"Song name can only be edited one song at a time"` when `N > 1`.
+  - `Artist` text input (`48 dp` min height).
+  - Two-column row: `Album` text input and `Genre` text input *(replaces Stitch's `Year` field to preserve VaultPlay's no-year rule)*.
+  - `Cover art` row: `48 dp` thumbnail preview, `"Cover art"` label, source subtitle (`"From MusicBrainz"` or `"Custom image"`), and `"Change cover"` pill button (`48 dp` min height, launches Android system photo picker).
+- **Sticky bottom action bar** (`surface-container`, `border-t outline-variant`):
+  - Primary pill CTA (`primary`, `48 dp` min height): `cloud_download` icon + `"Fetch & update {N} songs"` (when opened via `Edit manually` with manual edits only, supports `"Save changes to {N} songs"`). During execution, displays progress (`"Updating {done} of {total}..."`).
+  - Secondary pill CTA (`surface-container-high`, `48 dp` min height): `"Cancel"` (returns to `Select Songs for Metadata` or cancels an in-progress batch).
+- **Toast feedback:** `"Fetching MusicBrainz metadata for {N} songs..."` on start, and completion summary (`"Updated {updated} of {total} songs · {unmatched} unmatched"` or `"Updated {updated} songs"`).
+
 ---
 
 ## 5. Data Model
@@ -304,6 +362,43 @@ export interface PlaybackState {
     label: string;
   };
 }
+
+export interface ManualMetadataOverride {
+  title?: string;          // only applicable when selectedSongIds.length === 1
+  artist?: string;
+  album?: string;
+  genre?: string;
+  coverArtLocalUri?: string;
+}
+
+export interface MetadataCandidate {
+  recordingMbid: string;
+  releaseMbid?: string;
+  title: string;
+  artist: string;
+  album?: string;
+  genre?: string;
+  trackNumber?: number;
+  coverArtUrl?: string;
+  confidence: number;      // 0..100 MusicBrainz match score
+}
+
+export interface BatchMetadataProgress {
+  total: number;
+  processed: number;
+  updated: number;
+  unmatched: number;
+  failed: number;
+  currentSongTitle?: string;
+  cancelled: boolean;
+}
+
+export interface BatchMetadataResult {
+  updatedSongIds: string[];
+  unmatchedSongIds: string[];
+  failedItems: Array<{ songId: string; reason: string }>;
+  cancelled: boolean;
+}
 ```
 
 ---
@@ -319,8 +414,13 @@ export interface PlaybackState {
   - API 30–32 (Android 11–12L): `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`
   - Foreground playback service (API 34+): `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` with `android:foregroundServiceType="mediaPlayback"` (merged automatically by `react-native-audio-browser`)
   - **Blocked transitive permissions (`android.blockedPermissions`):** Explicitly strip `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_MEDIA_IMAGES`, and `READ_MEDIA_VIDEO` so `expo-media-library`'s library manifest does not leak them into the merged APK manifest.
-  - **Release hardening (Milestone 4):** `react-native-audio-browser` merges `INTERNET`, `ACCESS_NETWORK_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, and `SonosRouteProviderService` (and `expo-dev-client` adds `SYSTEM_ALERT_WINDOW` in debug only). In production release builds, verify stripping network/multicast permissions cleanly for VaultPlay's strict offline privacy posture.
+  - **Release hardening (Milestone 4):** `INTERNET` and `ACCESS_NETWORK_STATE` are retained for **user-initiated** MusicBrainz / Cover Art Archive metadata lookups (FR-8); continue stripping `CHANGE_WIFI_MULTICAST_STATE` and `SonosRouteProviderService` in production release builds, and keep `READ_MEDIA_IMAGES` blocked (use Android's system `PickVisualMedia` photo picker for `"Change cover"`, which requires zero storage image permissions).
 - **Folder picking:** Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`) via `expo-file-system` `Directory.pickDirectoryAsync()`, which calls `contentResolver.takePersistableUriPermission()` automatically on Android (persisting tree URIs in SQLite).
+- **Batch metadata writing & file renaming (FR-8, API 30+):**
+  - **Tag writer:** Use pure-JVM `jaudiotagger` inside `modules/vaultplay-media` to write ID3v2 (MP3), Vorbis comments (FLAC/OGG), and MP4 atoms (M4A/ALAC) including embedded cover art. Because `jaudiotagger` is pure Java/Kotlin, it introduces zero `.so` binaries and preserves 16 KB native page alignment.
+  - **MediaStore files (`sourceType === "mediastore"`):** Request write access for the entire batch in a single OS prompt via `MediaStore.createWriteRequest(contentResolver, uris)`. Write updated tags safely (via temporary file + atomic copy into the `ParcelFileDescriptor`) and rename by updating `MediaStore.MediaColumns.DISPLAY_NAME` to `{Song Name} - {Artist}.{ext}`.
+  - **SAF files (`sourceType === "saf"`):** Use persisted SAF tree write permissions via `contentResolver.openFileDescriptor(uri, "rw")` for tag writes and `DocumentsContract.renameDocument()` for file renaming.
+  - **Playback consistency:** If a renamed/retagged song is currently loaded in Media3 ExoPlayer, refresh its URI/metadata in `PlaybackService` after the write completes so `Now Playing` and the lock-screen notification reflect the new title, artist, and cover art immediately.
 - **Audio & Android Auto (`react-native-audio-browser@1.0.1`):**
   - Media3 with `com.audiobrowser.Service` (`MediaLibraryService`, `foregroundServiceType="mediaPlayback"`) and `com.audiobrowser.HeadlessTaskService`, accessed exclusively through `src/playback/PlaybackService.ts` (zero imports of `react-native-audio-browser` outside `src/playback/`).
   - `index.ts` MUST register `AppRegistry.registerHeadlessTask("AudioBrowser", ...)` calling the same idempotent `bootstrapPlayback()` used by the foreground app so Android Auto cold-starts when the phone UI is closed.
@@ -365,4 +465,5 @@ All **17 Light screens** in Stitch (`projects/4786429181605472862`, `VaultPlay -
 - **Canonical Mini-player** (`3 dp` top `primary` progress bar + `48 dp` Play/Pause + `48 dp` **Next**) present on all 10 Library, Detail, and Search screens, and removed from `Queue`.
 - **Strict headers:** Removed unrequested `playlist_add` and `search` header actions on Detail, Now Playing, and Queue screens; updated `Now Playing` to a **dismiss chevron** (`expand_more`) and `Queue` to a **close button** (`close`).
 - **Interactive & accessibility parity:** Added **Undo** action to queue toasts, interactive sort chip on `Songs` (`A–Z` / `Recently Added` / `Duration`), `"Choose folder"` action on `Library: Folders`, full song rows + grouped Albums/Artists/Genres + non-year clearable chips in `Search`, `176 dp` artwork & tappable artist link on `Album`, `"5 of 18"` + `"Show all (18)"` on `Artist`, leading genre icons on `Library: Genres`, bottom sheet `Song Menu` links (no inline dropdowns), and `>= 48 dp` touch targets on all tabs, chips, and handles.
+- **Batch metadata screens (FR-8):** Aligned with Stitch Light screens `Select Songs for Metadata` (`node_15317017278743682751`) and `Update Metadata & File Names` (`node_2018102948960719136`), with two explicit spec-precedence adjustments: (1) `Genre` replaces Stitch's `Year` input to preserve VaultPlay's no-year rule, and (2) `Song name` manual override is enabled only when `N = 1` to prevent filename collisions in multi-song batches.
 - **Note on Stitch Design System (`VaultPlay — Design System`):** Left untouched to preserve its exact `Red Hat Display` / `Commissioner` / `Red Hat Mono` typography configuration (the `update_design_system` API does not expose those font enums); ignore the legacy `slider-range` / `slider-discrete` sticker-sheet previews and deferred Dark screens for v1.

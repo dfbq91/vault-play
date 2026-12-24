@@ -885,3 +885,50 @@ export async function recordRecentSearchAsync(
 export async function clearRecentSearchesAsync(db: SqlExecutor): Promise<void> {
   await dbRunAsync(db, "DELETE FROM recent_searches");
 }
+
+const UPDATE_SONG_METADATA_SQL = `
+UPDATE songs SET
+  title = ?,
+  artist = ?,
+  album = ?,
+  album_id = ?,
+  artist_id = ?,
+  genre = ?,
+  track_number = ?,
+  file_size_bytes = ?,
+  modified_at = ?,
+  file_path = ?,
+  canonical_path = ?,
+  uri = ?,
+  artwork_uri = ?
+WHERE id = ?
+`;
+
+/**
+ * Updates a song's metadata, physical file path/URI, and cached artwork in place,
+ * preserving its stable Song.id and rowid so FTS5 triggers (`songs_au`) and
+ * playback/queue references stay 100% consistent.
+ */
+export async function updateSongMetadataAsync(
+  db: SqlExecutor,
+  song: PersistableSong
+): Promise<void> {
+  const modifiedAt = Math.round(song.modifiedAt ?? Date.now());
+  const canonicalPath = (song.canonicalPath ?? song.filePath).toLowerCase();
+  await dbRunAsync(db, UPDATE_SONG_METADATA_SQL, [
+    song.title,
+    song.artist,
+    song.album,
+    song.albumId,
+    song.artistId,
+    song.genre,
+    song.trackNumber ?? null,
+    Math.max(0, Math.round(song.fileSizeBytes)),
+    modifiedAt,
+    song.filePath,
+    canonicalPath,
+    song.uri,
+    song.artworkUri ?? null,
+    song.id,
+  ]);
+}

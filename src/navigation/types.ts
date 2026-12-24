@@ -9,4 +9,14 @@ export type RootStackParamList = {
   Search: undefined;
   NowPlaying: undefined;
   Queue: undefined;
+  SelectSongs: {
+    initialSongId: string;
+    songIds?: string[];
+  };
+  AutoUpdateMetadata: {
+    songIds: string[];
+  };
+  EditMetadataManually: {
+    songIds: string[];
+  };
 };

@@ -131,6 +131,16 @@ export function ArtistDetailScreen({
     [queueSongWithFeedback]
   );
 
+  const handleLongPressSong = useCallback(
+    (song: Song) => {
+      navigation.navigate("SelectSongs", {
+        initialSongId: song.id,
+        songIds: artistSongs.map((s) => s.id),
+      });
+    },
+    [navigation, artistSongs]
+  );
+
   const handleOpenNowPlaying = useCallback(() => {
     navigation.navigate("NowPlaying");
   }, [navigation]);
@@ -143,11 +153,18 @@ export function ArtistDetailScreen({
         subtitle={item.album}
         isActive={item.id === currentSongId}
         onPress={handlePlaySong}
+        onLongPress={handleLongPressSong}
         onSwipeQueue={handleSwipeQueue}
         onOpenMenu={openSongMenu}
       />
     ),
-    [currentSongId, handlePlaySong, handleSwipeQueue, openSongMenu]
+    [
+      currentSongId,
+      handlePlaySong,
+      handleLongPressSong,
+      handleSwipeQueue,
+      openSongMenu,
+    ]
   );
 
   const listHeader = useMemo(

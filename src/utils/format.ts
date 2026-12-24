@@ -34,6 +34,22 @@ export function extractFileName(filePath: string, fallback: string): string {
   return base || fallback;
 }
 
+export function extractFileNameWithoutExtension(
+  filePath: string,
+  fallback: string
+): string {
+  const fileName = extractFileName(filePath, "");
+  if (!fileName) {
+    return fallback;
+  }
+  const dotIdx = fileName.lastIndexOf(".");
+  const withoutExt =
+    dotIdx > 0 && dotIdx < fileName.length - 1
+      ? fileName.slice(0, dotIdx).trim()
+      : fileName.trim();
+  return withoutExt || fallback;
+}
+
 export function pluralize(
   count: number,
   singular: string,
